@@ -10,7 +10,7 @@ let previewMode='before';
 let editingExamId='';
 let systemAdminUnlocked=false;
 let teacherSessionEmail='',dataLoaded=false;
-const APP_VERSION='1.27.8';
+const APP_VERSION='1.27.9';
 let dataVersionMeta={exams:'',users:'',examError:false,userError:false};
 
 function auditEvent(operation,target='',detail=''){
@@ -126,6 +126,7 @@ function updateVersionStatus(){
   if(u){u.textContent=dataVersionMeta.userError?'users：読込失敗':`users：${formatDataVersionTime(dataVersionMeta.users)}`;u.classList.toggle('is-error',dataVersionMeta.userError)}
 }
 function bindVersionStatus(){
+  const pill=document.querySelector('.tdx-version-pill');if(pill)pill.textContent=`v${APP_VERSION}`;
   const btn=$('tdxReloadBtn');if(!btn)return;
   btn.onclick=()=>{const url=new URL(location.href);url.searchParams.set('_reload',Date.now());location.replace(url.toString())};
   updateVersionStatus();
@@ -278,12 +279,13 @@ function bind(){
   $('testGoogleFormBtn').onclick=testGoogleFormSubmission;
   $('formTestConfirmed').onchange=handleBuilderFormReceiptConfirmation;
 
+  installAnalysisExcelButton();
   $('analyzeBtn').onclick=analyzeFile;
   if($('resetAnalysisBtn'))$('resetAnalysisBtn').onclick=resetCurrentAnalysis;
   $('publishStudentAnalysisBtn').onclick=publishStudentAnalysisToGas;
   if($('unpublishStudentAnalysisBtn'))$('unpublishStudentAnalysisBtn').onclick=unpublishStudentAnalysisFromGas;
   if($('deleteStudentAnalysisBtn'))$('deleteStudentAnalysisBtn').onclick=deleteStudentAnalysisFromGas;
-  if($('analysisExam'))$('analysisExam').onchange=refreshAnalysisPublishControls;
+  if($('analysisExam'))$('analysisExam').onchange=()=>{refreshAnalysisPublishControls();updateAnalysisExcelButton()};
   if($('exportStudentAnalysisBtn'))$('exportStudentAnalysisBtn').onclick=exportStudentAnalysisData;
   $('classFilter').onchange=()=>{closeStudentAnalysisDetail();renderAnalysis()};
   $('questionSort').onchange=renderAnalysis;
@@ -2224,7 +2226,7 @@ function answersFromGoogleResponseRow(exam,row,headers,identityIndexes=[]){
 function resetCurrentAnalysis(){
   const hasAnalysis=analysisRows.length||!$('analysisOutput')?.classList.contains('hidden')||$('responseFile')?.value;
   if(hasAnalysis&&!confirm('現在の分析結果と読み込んだ回答ファイルをリセットしますか？\n\n試験登録・模範解答・Googleフォーム回答・すでに生徒へ公開済みの分析は削除されません。'))return;
-  analysisRows=[];analysisExam=null;
+  analysisRows=[];analysisExam=null;excelAnalysisSnapshot=null;updateAnalysisExcelButton();
   analysisMeta={raw:0,valid:0,participants:0,duplicates:0,tests:0,ignored:0,fileName:'',duplicateCodes:[],responseMode:'',rawPayloadUsed:0,rawPayloadMissing:0,rawPayloadMismatch:0,sharedFallbackRows:0};
   if($('responseFile'))$('responseFile').value='';
   if($('classFilter'))$('classFilter').innerHTML='<option value="ALL">全クラス</option>';
@@ -2234,6 +2236,10 @@ function resetCurrentAnalysis(){
   refreshAnalysisPublishControls();
 }
 async function analyzeFile(){
+  if(analysisExcelImportBusy)return;
+  analysisExcelImportBusy=true;
+  const analyzeButton=$('analyzeBtn');if(analyzeButton)analyzeButton.disabled=true;
+  excelAnalysisSnapshot=null;updateAnalysisExcelButton();
   try{
     const f=$('responseFile').files[0];if(!f){alert('回答ExcelまたはCSVを選択してください。');return}
     analysisExam=exams.find(e=>e.id===$('analysisExam').value);if(!analysisExam){alert('分析する試験を選択してください。');return}
@@ -2276,10 +2282,14 @@ async function analyzeFile(){
     $('classFilter').innerHTML='<option value="ALL">全クラス</option>'+classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
     $('questionSort').value='rate-asc';$('questionFilter').value='all';$('studentSort').value='score-desc';
     $('analysisOutput').classList.remove('hidden');closeStudentAnalysisDetail();renderAnalysis();
+    excelAnalysisSnapshot={exam:analysisExam,rows:analysisRows};updateAnalysisExcelButton();
+    setAnalysisExcelMessage('Excel：選択中のクラスの全設問・大問別集計を保存します（設問の絞り込みは適用しません）。');
     auditEvent('回答分析',analysisExam.title,`採用 ${analysisRows.length}人 / 重複 ${analysisMeta.duplicates}件 / テスト送信除外 ${analysisMeta.tests}件`);
   }catch(e){console.error(e);alert(e.message||'回答ファイルの分析中にエラーが発生しました。')}
+  finally{analysisExcelImportBusy=false;if(analyzeButton)analyzeButton.disabled=false;updateAnalysisExcelButton()}
 }
 function renderAnalysis(){
+  updateAnalysisExcelButton();
   if(!analysisRows.length||!analysisExam)return;
   const rows=currentAnalysisRows();
   if(!rows.length){$('analysisKpis').innerHTML='<div class="notice">このクラスには採用された回答がありません。</div>';return}
@@ -2368,6 +2378,83 @@ function questionStats(rows){
     return {unit,index:unit.index,label:combineQuestionLabels(unit.members),answerLabel:unitAnswerLabel(unit),pointLabel:unitPointLabel(unit),typeLabel:unitTypeLabel(unit),pct,ok,total:rows.length,section:sectionNames.get(unit.section)||unit.section||'',level,levelLabel,metricLabel,statusMain,statusSub,subMetric};
   });
 }
+// v1.27.9: Export only the aggregate results of the last successful analysis.
+let excelAnalysisSnapshot=null,analysisExcelImportBusy=false;
+function canExportAnalysisExcel(){
+  return !!(!analysisExcelImportBusy&&excelAnalysisSnapshot&&analysisExam&&excelAnalysisSnapshot.exam===analysisExam&&
+    excelAnalysisSnapshot.rows===analysisRows&&String($('analysisExam')?.value||'')===String(analysisExam.id)&&
+    !$('analysisOutput')?.classList.contains('hidden')&&currentAnalysisRows().length);
+}
+function updateAnalysisExcelButton(){
+  const button=$('exportQuestionExcelBtn');
+  if(button)button.disabled=!canExportAnalysisExcel();
+}
+function installAnalysisExcelButton(){
+  const tools=$('questionSort')?.closest('.analysis-tools');
+  if(!tools||$('exportQuestionExcelBtn'))return;
+  const button=document.createElement('button');
+  button.id='exportQuestionExcelBtn';button.type='button';button.className='teacher-action';
+  button.textContent='Excelダウンロード';button.title='表示対象の全設問と大問別集計をExcel保存（設問の絞り込みは適用しません）';
+  button.disabled=true;button.addEventListener('click',exportQuestionAnalysisExcel);tools.appendChild(button);
+  const note=document.createElement('p');note.id='analysisExcelMsg';note.className='small muted';
+  note.setAttribute('aria-live','polite');note.textContent='Excel：選択中のクラスの全設問・大問別集計を保存します（設問の絞り込みは適用しません）。';
+  tools.closest('.analysis-card-head')?.insertAdjacentElement('afterend',note);
+  updateAnalysisExcelButton();
+}
+function setAnalysisExcelMessage(message,type='muted'){
+  const el=$('analysisExcelMsg');if(el){el.className=`small ${type}`;el.textContent=message;}
+}
+function buildQuestionAnalysisWorkbook(rows,exam,scope,sort='order',xlsx=window.XLSX){
+  if(!rows.length||!exam||!xlsx)throw new Error('分析データまたはExcelライブラリがありません。');
+  // Reuse the same aggregation as the teacher screen, not the rendered or rounded text.
+  const stats=questionStats(rows);
+  if(sort==='rate-asc')stats.sort((a,b)=>a.pct-b.pct||a.index-b.index);
+  else if(sort==='rate-desc')stats.sort((a,b)=>b.pct-a.pct||a.index-b.index);
+  else stats.sort((a,b)=>a.index-b.index);
+  const title=String(exam.title||''),subject=String(exam.subject||''),n=rows.length;
+  const meta=[title,subject,scope];
+  const questionData=[['大問','設問','正答','配点（点）','採点方式','指標','正答率・完答率','正答数（指標）','対象数（指標）','全正解・完答人数','受験者数','判定','達成状況','補足','問題順','試験名','教科','集計対象']];
+  for(const x of stats){
+    const unit=x.unit,complete=['complete_item','unordered_complete_item'].includes(unit.type),unordered=unit.type==='unordered_item';
+    const points=complete?Number(unit.members[0]?.groupPoints||0):unit.members.reduce((sum,q)=>sum+Number(q.points||0),0);
+    const denominator=unordered?n*unit.members.length:n;
+    // For unordered per-mark grading, the primary metric counts marks, not people.
+    const numerator=unordered?Math.round(x.pct*denominator/100):x.ok;
+    questionData.push([String(x.section),String(x.label),String(x.answerLabel),points,x.typeLabel||'通常',x.metricLabel,x.pct/100,numerator,denominator,x.ok,n,x.levelLabel,[x.statusMain,x.statusSub].filter(Boolean).join(' / '),x.subMetric||'',x.index+1,...meta]);
+  }
+  const sectionData=[['大問','配点（点）','受験者数','平均得点（点）','得点率','合計得点（点）','試験名','教科','集計対象']];
+  for(const section of exam.sections||[]){
+    const points=Number(section.points||0),sum=rows.reduce((a,r)=>a+Number(r.score.sectionScores[section.id]||0),0);
+    sectionData.push([String(section.name||section.id),points,n,sum/n,points>0?sum/(n*points):0,sum,...meta]);
+  }
+  function sheet(data,widths,formats){
+    const ws=xlsx.utils.aoa_to_sheet(data);
+    ws['!cols']=widths.map(wch=>({wch}));
+    ws['!autofilter']={ref:ws['!ref']};
+    for(let row=1;row<data.length;row++)for(const [column,format] of formats){
+      const cell=ws[xlsx.utils.encode_cell({r:row,c:column})];if(cell&&cell.t==='n')cell.z=format;
+    }
+    return ws;
+  }
+  const wb=xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wb,sheet(questionData,[14,24,28,13,24,23,19,17,17,23,13,17,40,45,12,36,14,16],[[3,'0.##'],[6,'0.0%']]),'小問別分析');
+  xlsx.utils.book_append_sheet(wb,sheet(sectionData,[20,14,14,19,16,19,36,14,16],[[1,'0.##'],[3,'0.0#'],[4,'0.0%'],[5,'0.##']]),'大問別集計');
+  return wb;
+}
+function exportQuestionAnalysisExcel(){
+  if(!canExportAnalysisExcel()){setAnalysisExcelMessage('対象の試験を選び直し、回答ファイルを分析してから保存してください。','error');return;}
+  if(!window.XLSX){setAnalysisExcelMessage('Excelライブラリを読み込めません。画面を再読み込みしてください。','error');return;}
+  try{
+    const rows=currentAnalysisRows(),key=$('classFilter').value,scope=key==='ALL'?'全クラス':`${key}組`;
+    const wb=buildQuestionAnalysisWorkbook(rows,analysisExam,scope,$('questionSort')?.value||'order',window.XLSX);
+    const clean=s=>String(s||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,80);
+    const stamp=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).replace(/-/g,'');
+    const filename=`${clean(analysisExam.title)||'試験'}_小問別分析_${clean(scope)}_${stamp}.xlsx`;
+    window.XLSX.writeFile(wb,filename,{bookType:'xlsx',compression:true});
+    setAnalysisExcelMessage(`✓ Excel出力を実行しました：${scope}（${rows.length}人）／ 全設問・大問別集計。`,'success');
+  }catch(e){console.error(e);setAnalysisExcelMessage(`Excel出力に失敗しました：${e.message||e}`,'error');}
+}
+
 function publicAnalysisSnapshot(rows){
   const scores=rows.map(r=>Number(r.score.total||0)),participants=rows.length;
   const sectionRates=(analysisExam.sections||[]).map(sec=>{
@@ -2625,6 +2712,7 @@ function refreshAnalysisPublishControls(){
   if(unpub)unpub.hidden=!published;
   // 削除は公開中でなくてもGAS側の保存分析を消せる。試験データには触れない。
   if(del)del.hidden=!examId;
+  updateAnalysisExcelButton();
 }
 function removeLocalPublishedAnalysis(examId){
   allAnalysisData={...allAnalysisData,updatedAt:new Date().toISOString(),analyses:(allAnalysisData.analyses||[]).filter(x=>String(x?.examId||'')!==String(examId||''))};
