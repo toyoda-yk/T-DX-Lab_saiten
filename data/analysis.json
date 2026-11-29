@@ -3,14 +3,14 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-11-29T06:53:34.046Z",
+  "updatedAt": "2026-11-29T07:25:55.454Z",
   "analyses": [
     {
       "examId": "exam_20261111_3669e7",
       "title": "2026年度【とうほう】第1回模擬試験",
       "subject": "情報Ⅰ",
       "totalPoints": 100,
-      "generatedAt": "2026-11-29T06:53:31.217Z",
+      "generatedAt": "2026-11-29T07:25:52.161Z",
       "overall": {
         "participants": 60,
         "averageScore": 45.7,
@@ -30,7 +30,7 @@
           {
             "id": "s3",
             "name": "第3問",
-            "rate": 60.2
+            "rate": 60.3
           },
           {
             "id": "s4",
@@ -347,7 +347,7 @@
             "type": "normal",
             "typeLabel": "normal",
             "metricLabel": "正答率",
-            "pct": 48.3
+            "pct": 50
           },
           {
             "key": "q:38",
@@ -421,7 +421,7 @@
             {
               "id": "s3",
               "name": "第3問",
-              "rate": 70.5
+              "rate": 70.7
             },
             {
               "id": "s4",
@@ -738,7 +738,7 @@
               "type": "normal",
               "typeLabel": "normal",
               "metricLabel": "正答率",
-              "pct": 67.7
+              "pct": 71
             },
             {
               "key": "q:38",
