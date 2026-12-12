@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-02T00:38:48.771Z",
+  "updatedAt": "2026-12-12T08:41:14.924Z",
   "analyses": [
     {
       "examId": "exam_20261111_3669e7",
@@ -1569,6 +1569,775 @@
               "typeLabel": "normal",
               "metricLabel": "正答率",
               "pct": 31
+            }
+          ]
+        }
+      }
+    },
+    {
+      "examId": "exam_20261202_uadc2w",
+      "title": "2026年度【とうほう】第2回模擬試験",
+      "subject": "情報Ⅰ",
+      "totalPoints": 100,
+      "generatedAt": "2026-12-12T08:41:11.299Z",
+      "overall": {
+        "participants": 27,
+        "averageScore": 51.9,
+        "maxScore": 81,
+        "minScore": 34,
+        "sectionRates": [
+          {
+            "id": "s1",
+            "name": "第1問",
+            "rate": 45.2
+          },
+          {
+            "id": "s2",
+            "name": "第2問",
+            "rate": 51.4
+          },
+          {
+            "id": "s3",
+            "name": "第3問",
+            "rate": 46.1
+          },
+          {
+            "id": "s4",
+            "name": "第4問",
+            "rate": 63.7
+          }
+        ],
+        "questions": [
+          {
+            "key": "q:1",
+            "order": 0,
+            "label": "第1問 ア",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 33.3
+          },
+          {
+            "key": "g:g_1_1",
+            "order": 1,
+            "label": "第1問 イ・ウ",
+            "section": "第1問",
+            "type": "unordered_item",
+            "typeLabel": "順不同（各欄採点）",
+            "metricLabel": "平均正答マーク率",
+            "pct": 46.3
+          },
+          {
+            "key": "q:4",
+            "order": 3,
+            "label": "第1問 エ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 59.3
+          },
+          {
+            "key": "q:5",
+            "order": 4,
+            "label": "第1問 オ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 63
+          },
+          {
+            "key": "q:6",
+            "order": 5,
+            "label": "第1問 カ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 66.7
+          },
+          {
+            "key": "q:7",
+            "order": 6,
+            "label": "第1問 キ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 85.2
+          },
+          {
+            "key": "q:8",
+            "order": 7,
+            "label": "第1問 ク",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 25.9
+          },
+          {
+            "key": "q:9",
+            "order": 8,
+            "label": "第1問 ケ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 81.5
+          },
+          {
+            "key": "q:10",
+            "order": 9,
+            "label": "第1問 コ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 22.2
+          },
+          {
+            "key": "q:11",
+            "order": 10,
+            "label": "第1問 サ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 18.5
+          },
+          {
+            "key": "q:12",
+            "order": 11,
+            "label": "第1問 シ",
+            "section": "第1問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 22.2
+          },
+          {
+            "key": "q:13",
+            "order": 12,
+            "label": "第2問 ア",
+            "section": "第2問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 100
+          },
+          {
+            "key": "g:g_2_2",
+            "order": 13,
+            "label": "第2問 イ・ウ",
+            "section": "第2問",
+            "type": "unordered_item",
+            "typeLabel": "順不同（各欄採点）",
+            "metricLabel": "平均正答マーク率",
+            "pct": 57.4
+          },
+          {
+            "key": "g:g_2_3",
+            "order": 15,
+            "label": "第2問 エ・オ",
+            "section": "第2問",
+            "type": "unordered_item",
+            "typeLabel": "順不同（各欄採点）",
+            "metricLabel": "平均正答マーク率",
+            "pct": 63
+          },
+          {
+            "key": "q:18",
+            "order": 17,
+            "label": "第2問 カ",
+            "section": "第2問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 18.5
+          },
+          {
+            "key": "q:19",
+            "order": 18,
+            "label": "第2問 キ",
+            "section": "第2問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 55.6
+          },
+          {
+            "key": "q:20",
+            "order": 19,
+            "label": "第2問 ク",
+            "section": "第2問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 59.3
+          },
+          {
+            "key": "q:21",
+            "order": 20,
+            "label": "第2問 ケ",
+            "section": "第2問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 22.2
+          },
+          {
+            "key": "q:22",
+            "order": 21,
+            "label": "第3問 ア",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 33.3
+          },
+          {
+            "key": "q:23",
+            "order": 22,
+            "label": "第3問 イ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 92.6
+          },
+          {
+            "key": "q:24",
+            "order": 23,
+            "label": "第3問 ウ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 55.6
+          },
+          {
+            "key": "q:25",
+            "order": 24,
+            "label": "第3問 エ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 51.9
+          },
+          {
+            "key": "q:26",
+            "order": 25,
+            "label": "第3問 オ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 55.6
+          },
+          {
+            "key": "q:27",
+            "order": 26,
+            "label": "第3問 カ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 48.1
+          },
+          {
+            "key": "q:28",
+            "order": 27,
+            "label": "第3問 キ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 22.2
+          },
+          {
+            "key": "q:29",
+            "order": 28,
+            "label": "第3問 ク",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 25.9
+          },
+          {
+            "key": "q:30",
+            "order": 29,
+            "label": "第3問 ケ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 66.7
+          },
+          {
+            "key": "q:31",
+            "order": 30,
+            "label": "第3問 コ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 44.4
+          },
+          {
+            "key": "q:32",
+            "order": 31,
+            "label": "第3問 サ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 25.9
+          },
+          {
+            "key": "q:33",
+            "order": 32,
+            "label": "第3問 シ",
+            "section": "第3問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 37
+          },
+          {
+            "key": "q:34",
+            "order": 33,
+            "label": "第4問 ア",
+            "section": "第4問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 92.6
+          },
+          {
+            "key": "q:35",
+            "order": 34,
+            "label": "第4問 イ",
+            "section": "第4問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 48.1
+          },
+          {
+            "key": "q:36",
+            "order": 35,
+            "label": "第4問 ウ",
+            "section": "第4問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 74.1
+          },
+          {
+            "key": "q:37",
+            "order": 36,
+            "label": "第4問 エ",
+            "section": "第4問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 63
+          },
+          {
+            "key": "q:38",
+            "order": 37,
+            "label": "第4問 オ",
+            "section": "第4問",
+            "type": "normal",
+            "typeLabel": "normal",
+            "metricLabel": "正答率",
+            "pct": 40.7
+          }
+        ]
+      },
+      "classes": {
+        "35": {
+          "participants": 27,
+          "averageScore": 51.9,
+          "maxScore": 81,
+          "minScore": 34,
+          "sectionRates": [
+            {
+              "id": "s1",
+              "name": "第1問",
+              "rate": 45.2
+            },
+            {
+              "id": "s2",
+              "name": "第2問",
+              "rate": 51.4
+            },
+            {
+              "id": "s3",
+              "name": "第3問",
+              "rate": 46.1
+            },
+            {
+              "id": "s4",
+              "name": "第4問",
+              "rate": 63.7
+            }
+          ],
+          "questions": [
+            {
+              "key": "q:1",
+              "order": 0,
+              "label": "第1問 ア",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 33.3
+            },
+            {
+              "key": "g:g_1_1",
+              "order": 1,
+              "label": "第1問 イ・ウ",
+              "section": "第1問",
+              "type": "unordered_item",
+              "typeLabel": "順不同（各欄採点）",
+              "metricLabel": "平均正答マーク率",
+              "pct": 46.3
+            },
+            {
+              "key": "q:4",
+              "order": 3,
+              "label": "第1問 エ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 59.3
+            },
+            {
+              "key": "q:5",
+              "order": 4,
+              "label": "第1問 オ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 63
+            },
+            {
+              "key": "q:6",
+              "order": 5,
+              "label": "第1問 カ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 66.7
+            },
+            {
+              "key": "q:7",
+              "order": 6,
+              "label": "第1問 キ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 85.2
+            },
+            {
+              "key": "q:8",
+              "order": 7,
+              "label": "第1問 ク",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 25.9
+            },
+            {
+              "key": "q:9",
+              "order": 8,
+              "label": "第1問 ケ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 81.5
+            },
+            {
+              "key": "q:10",
+              "order": 9,
+              "label": "第1問 コ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 22.2
+            },
+            {
+              "key": "q:11",
+              "order": 10,
+              "label": "第1問 サ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 18.5
+            },
+            {
+              "key": "q:12",
+              "order": 11,
+              "label": "第1問 シ",
+              "section": "第1問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 22.2
+            },
+            {
+              "key": "q:13",
+              "order": 12,
+              "label": "第2問 ア",
+              "section": "第2問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 100
+            },
+            {
+              "key": "g:g_2_2",
+              "order": 13,
+              "label": "第2問 イ・ウ",
+              "section": "第2問",
+              "type": "unordered_item",
+              "typeLabel": "順不同（各欄採点）",
+              "metricLabel": "平均正答マーク率",
+              "pct": 57.4
+            },
+            {
+              "key": "g:g_2_3",
+              "order": 15,
+              "label": "第2問 エ・オ",
+              "section": "第2問",
+              "type": "unordered_item",
+              "typeLabel": "順不同（各欄採点）",
+              "metricLabel": "平均正答マーク率",
+              "pct": 63
+            },
+            {
+              "key": "q:18",
+              "order": 17,
+              "label": "第2問 カ",
+              "section": "第2問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 18.5
+            },
+            {
+              "key": "q:19",
+              "order": 18,
+              "label": "第2問 キ",
+              "section": "第2問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 55.6
+            },
+            {
+              "key": "q:20",
+              "order": 19,
+              "label": "第2問 ク",
+              "section": "第2問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 59.3
+            },
+            {
+              "key": "q:21",
+              "order": 20,
+              "label": "第2問 ケ",
+              "section": "第2問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 22.2
+            },
+            {
+              "key": "q:22",
+              "order": 21,
+              "label": "第3問 ア",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 33.3
+            },
+            {
+              "key": "q:23",
+              "order": 22,
+              "label": "第3問 イ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 92.6
+            },
+            {
+              "key": "q:24",
+              "order": 23,
+              "label": "第3問 ウ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 55.6
+            },
+            {
+              "key": "q:25",
+              "order": 24,
+              "label": "第3問 エ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 51.9
+            },
+            {
+              "key": "q:26",
+              "order": 25,
+              "label": "第3問 オ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 55.6
+            },
+            {
+              "key": "q:27",
+              "order": 26,
+              "label": "第3問 カ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 48.1
+            },
+            {
+              "key": "q:28",
+              "order": 27,
+              "label": "第3問 キ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 22.2
+            },
+            {
+              "key": "q:29",
+              "order": 28,
+              "label": "第3問 ク",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 25.9
+            },
+            {
+              "key": "q:30",
+              "order": 29,
+              "label": "第3問 ケ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 66.7
+            },
+            {
+              "key": "q:31",
+              "order": 30,
+              "label": "第3問 コ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 44.4
+            },
+            {
+              "key": "q:32",
+              "order": 31,
+              "label": "第3問 サ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 25.9
+            },
+            {
+              "key": "q:33",
+              "order": 32,
+              "label": "第3問 シ",
+              "section": "第3問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 37
+            },
+            {
+              "key": "q:34",
+              "order": 33,
+              "label": "第4問 ア",
+              "section": "第4問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 92.6
+            },
+            {
+              "key": "q:35",
+              "order": 34,
+              "label": "第4問 イ",
+              "section": "第4問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 48.1
+            },
+            {
+              "key": "q:36",
+              "order": 35,
+              "label": "第4問 ウ",
+              "section": "第4問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 74.1
+            },
+            {
+              "key": "q:37",
+              "order": 36,
+              "label": "第4問 エ",
+              "section": "第4問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 63
+            },
+            {
+              "key": "q:38",
+              "order": 37,
+              "label": "第4問 オ",
+              "section": "第4問",
+              "type": "normal",
+              "typeLabel": "normal",
+              "metricLabel": "正答率",
+              "pct": 40.7
             }
           ]
         }
