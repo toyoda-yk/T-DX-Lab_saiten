@@ -1,4 +1,4 @@
-/* T-DX Lab — OEN backup export/merge and default analysis (BACKUP TEST2). */
+/* T-DX Lab — OEN backup export/merge and default analysis (v1.28.0). */
 (()=>{
   'use strict';
   const RECEIVER_URL='https://script.google.com/a/macros/oen.ed.jp/s/AKfycbznPlVe6lHcpXqGUygqDFI2c2nSPuySmUzOEojk8H-CiHcNe8uRnIhIaw6V8vkLpk6E/exec';
@@ -88,7 +88,7 @@
   function mount(){
     const file=byId('responseFile'),select=byId('analysisExam');if(!file||!select||byId('backupExportPanel'))return;
     const panel=document.createElement('section');panel.id='backupExportPanel';panel.className='google-form-test-zone';panel.style.cssText='display:block;margin:14px 0;padding:14px;border:1px solid #60768a;border-radius:12px';
-    panel.innerHTML=`<strong>OEN回答バックアップ（TEST2）</strong><p class="small muted">通常の「欠落補完して分析する」でOEN照合・補完・分析を一括実行します。既存の回答は上書きしません。下のボタンでは従来どおりExcelも取得できます。</p><div class="actions compact-actions"><button class="teacher-action" id="backupDownloadBtn" type="button">バックアップExcel</button><button class="secondary glass-btn" id="backupMergeBtn" type="button">回答Excelの欠落を補完</button></div><p class="small muted" id="backupExportMsg" role="status" aria-live="polite">試験を選択してください。取得はGAS所有者のみ。</p>`;
+    panel.innerHTML=`<strong>OEN回答バックアップ</strong><p class="small muted">通常の「欠落補完して分析する」でOEN照合・補完・分析を一括実行します。既存の回答は上書きしません。下のボタンでは従来どおりExcelも取得できます。</p><div class="actions compact-actions"><button class="teacher-action" id="backupDownloadBtn" type="button">バックアップExcel</button><button class="secondary glass-btn" id="backupMergeBtn" type="button">回答Excelの欠落を補完</button></div><p class="small muted" id="backupExportMsg" role="status" aria-live="polite">試験を選択してください。取得はGAS所有者のみ。</p>`;
     file.parentElement.appendChild(panel);
     const download=byId('backupDownloadBtn'),merge=byId('backupMergeBtn'),msg=byId('backupExportMsg');let busy=false,analysisBusy=false;
     const coreReady=typeof TDX_BACKUP_DEFAULT_ANALYSIS_VERSION!=='undefined'&&TDX_BACKUP_DEFAULT_ANALYSIS_VERSION===2;

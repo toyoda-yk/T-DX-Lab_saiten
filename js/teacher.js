@@ -10,7 +10,7 @@ let previewMode='before';
 let editingExamId='';
 let systemAdminUnlocked=false;
 let teacherSessionEmail='',dataLoaded=false;
-const APP_VERSION='1.28.0 BACKUP TEST2';
+const APP_VERSION='1.28.0';
 const TDX_BACKUP_DEFAULT_ANALYSIS_VERSION=2;
 let dataVersionMeta={exams:'',users:'',examError:false,userError:false};
 
