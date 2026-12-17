@@ -1,12 +1,9 @@
 let exams=[], users=[], analysisData={version:1,analyses:[]}, currentUser=null, currentExam=null, accessibleExams=[], lastResult=null, currentStudentName='', lastFormSendState=null, publicAnalysisScope='class';
 const $=id=>document.getElementById(id);
 let qrScanner=null;
-const APP_VERSION='1.28.0';
-// Set the NEW student-receiver GAS /exec URL before deploying this file.
-// Never enter the existing teacher-management GAS URL here.
-const STUDENT_RECEIVER_URL='https://script.google.com/a/macros/oen.ed.jp/s/AKfycbznPlVe6lHcpXqGUygqDFI2c2nSPuySmUzOEojk8H-CiHcNe8uRnIhIaw6V8vkLpk6E/exec';
-let sessionAccessKey='',sessionResetEpoch='',pendingSubmission=null,submissionBusy=false;
-
+const APP_VERSION='1.28.1';
+let submissionBusy=false, pendingDirectSubmission=null;
+const SEND_SPREAD_MS=15000, SEND_GRACE_MS=5000;
 let dataVersionMeta={exams:'',users:'',analysis:'',analysisSource:'',examError:false,userError:false,analysisError:false};
 function formatDataVersionTime(value){
   if(!value)return '日時情報なし';
@@ -25,27 +22,14 @@ function updateVersionStatus(){
 }
 function bindVersionStatus(){
   const btn=$('tdxReloadBtn');if(!btn)return;
-  btn.onclick=()=>{if(submissionBusy||(pendingSubmission?.receipt?.state==='pending'&&lastFormSendState?.saved===false)){alert('回答の受信確認を完了してから再読込してください。');return}const url=new URL(location.href);url.searchParams.set('_reload',Date.now());location.replace(url.toString())};
+  btn.onclick=()=>{if(submissionBusy)return;const url=new URL(location.href);url.searchParams.set('_reload',Date.now());location.replace(url.toString())};
   updateVersionStatus();
 }
-async function fetchJsonWithMeta(path,timeout=0){
-  if(!timeout){
-    const r=await fetch(`${path}?v=${Date.now()}`,{cache:'no-store'});
-    if(!r.ok)throw new Error(`${path}: ${r.status}`);
-    const data=await r.json();return {data,lastModified:r.headers.get('last-modified')||''};
-  }
-  if(navigator.onLine===false)throw new Error('ネットワークに接続されていません。接続を確認して再送信してください。');
-  const controller=new AbortController();let timer;
-  const read=(async()=>{
-    const r=await fetch(`${path}?v=${Date.now()}`,{cache:'no-store',signal:controller.signal});
-    if(!r.ok)throw new Error(`${path}: ${r.status}`);
-    return {data:await r.json(),lastModified:r.headers.get('last-modified')||''};
-  })();
-  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
-    reject(new Error('最新の試験設定を時間内に確認できませんでした。通信状態を確認して再送信してください。'));
-    controller.abort();
-  },timeout)});
-  try{return await Promise.race([read,deadline])}finally{clearTimeout(timer)}
+async function fetchJsonWithMeta(path,timeout=12000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+  try{const r=await fetch(`${path}?v=${Date.now()}`,{cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw new Error(`${path}: ${r.status}`);
+  const data=await r.json();return {data,lastModified:r.headers.get('last-modified')||''};}finally{clearTimeout(timer)}
 }
 const ANALYSIS_RAW_URL='https://raw.githubusercontent.com/toyoda-yk/T-DX-Lab_saiten/main/data/analysis.json';
 function analysisTimestamp(candidate){
@@ -93,7 +77,7 @@ async function loadData(){
   const [er,ur,ar]=await Promise.allSettled([fetchJsonWithMeta('data/exams.json'),fetchJsonWithMeta('data/users.json'),loadAnalysisIndex()]);
   dataVersionMeta.examError=er.status==='rejected';dataVersionMeta.userError=ur.status==='rejected';
   if(er.status==='rejected'||ur.status==='rejected'){updateVersionStatus();throw (er.status==='rejected'?er.reason:ur.reason)}
-  const e=er.value.data,u=ur.value.data;sessionResetEpoch=String(u.resetEpoch||e.resetEpoch||'');applyAnnualResetEpoch(sessionResetEpoch);analysisData=ar.status==='fulfilled'?ar.value:{version:3,updatedAt:'',analyses:[],source:'',loaded:false};analysisData.analyses=Array.isArray(analysisData.analyses)?analysisData.analyses:[];
+  const e=er.value.data,u=ur.value.data;applyAnnualResetEpoch(u.resetEpoch||e.resetEpoch||'');analysisData=ar.status==='fulfilled'?ar.value:{version:3,updatedAt:'',analyses:[],source:'',loaded:false};analysisData.analyses=Array.isArray(analysisData.analyses)?analysisData.analyses:[];
   dataVersionMeta.exams=e.updatedAt||er.value.lastModified||'';
   dataVersionMeta.users=u.updatedAt||ur.value.lastModified||'';
   dataVersionMeta.analysis=analysisData.updatedAt||'';
@@ -134,7 +118,6 @@ async function ensureAnalysisEntry(examId){
   return analysisEntryFor(examId);
 }
 async function login(){
-  if(submissionBusy)return;
   const code=$('studentCode').value.trim(),pass=$('accessCode').value.trim();
   $('loginMsg').className='small muted';$('loginMsg').textContent='最新の公開情報を確認しています…';
   try{await loadData()}catch(e){console.error(e);$('loginMsg').className='error small';$('loginMsg').textContent='最新データの読み込みに失敗しました。通信状態を確認して、もう一度お試しください。';return}
@@ -154,7 +137,7 @@ async function login(){
     verified=legacyMatched.length>0;
   }
   if(!verified){$('loginMsg').className='error small';$('loginMsg').textContent='4桁番号または年間アクセスキーが違います。';return;}
-  currentUser=rec;sessionAccessKey=pass;pendingSubmission=null;$('accessCode').value='';
+  currentUser=rec;
   const loginMatched=rec.credential||rec.salt?exams.filter(e=>audienceAllowed(e,rec)):legacyMatched;
   accessibleExams=loginMatched.filter(e=>eligible(e,rec));
   $('who').textContent=`ログイン中：${code}`;renderExamList();show('examListPanel');
@@ -197,11 +180,11 @@ function renderExamList(){
   accessibleExams.forEach(e=>{
     const deadline=formatExamDeadline(e),d=document.createElement('div');d.className='exam-card';
     d.innerHTML=`<div class="exam-card-topline"><span class="exam-subject-chip"><small>教科</small><strong>${e.subject||'未設定'}</strong></span><span class="exam-public-chip">公開中</span></div><h3>${e.title}</h3><div class="muted small">${e.totalPoints}点満点 / ${(e.questions||[]).length}解答欄${deadline?` / <strong>受験期限 ${deadline}</strong>`:''}</div><div class="actions"></div>`;
-    const b=document.createElement('button');b.textContent='この試験を開く';b.onclick=()=>{const p=loadStudentAnswerSnapshot(e.id);if(p?.receipt?.state==='pending')resumePendingSubmission(e.id);else openExam(e.id)};d.querySelector('.actions').appendChild(b);root.appendChild(d);
+    const b=document.createElement('button');b.textContent='この試験を開く';b.onclick=()=>openExam(e.id);d.querySelector('.actions').appendChild(b);root.appendChild(d);
   });
   if(!accessibleExams.length)root.innerHTML='<div class="notice">現在、受験できる試験はありません。</div>';
-  renderPendingReceipts();
 
+  for(const e of exams.filter(e=>audienceAllowed(e,currentUser))){const old=loadStudentAnswerSnapshot(e.id);if(!(old?.directState==='pending'||old?.receipt?.state==='pending'))continue;const d=document.createElement('div');d.className='exam-card';const h=document.createElement('h3'),p=document.createElement('p'),b=document.createElement('button');h.textContent=e.title;p.textContent='送信状況が未確認の回答が端末に残っています。';b.textContent='保存済み回答を確認';b.onclick=()=>recoverDirectAnswer(e.id);d.append(h,p,b);root.prepend(d);}
   const published=(analysisData.analyses||[]).filter(analysisVisibleToCurrentUser).sort((a,b)=>String(b.generatedAt||'').localeCompare(String(a.generatedAt||'')));
   published.forEach(entry=>{
     const exam=analysisExamShell(entry),classInfo=analysisClassEntry(entry),classSnap=classInfo.snapshot,d=document.createElement('div');d.className='exam-card analysis-card';
@@ -213,12 +196,12 @@ function renderExamList(){
 }
 function openExam(id){
   if(submissionBusy)return;
-  currentExam=accessibleExams.find(e=>e.id===id);if(!currentExam)return;const savedPending=loadStudentAnswerSnapshot(id);if(savedPending?.receipt?.state==='pending'){resumePendingSubmission(id);return;}pendingSubmission=null;
+  currentExam=accessibleExams.find(e=>e.id===id);if(!currentExam)return;
   if(!eligible(currentExam,currentUser)){renderExamList();show('examListPanel');alert('この試験の公開期間は終了しました。');return}
   const linked=!!currentExam.formSubmission;
   $('examTitle').textContent=currentExam.title;$('examSubject').textContent=currentExam.subject;$('questionCount').textContent=currentExam.questions.length;
   const sendsName=!!currentExam.formSubmission?.nameEntry;
-  $('submitNote').textContent=linked?(sendsName?'提出時に4桁番号・解答を学校のOENに保存し、氏名・4桁番号・解答をGoogleフォームへ自動送信します。全解答欄を回答してから提出してください。':'提出時に4桁番号・解答を学校のOENに保存し、Googleフォームへ自動送信します。氏名はGoogleフォームへ送りません（速報PDF用にだけ使用します）。全解答欄を回答してから提出してください。'):'この試験はT-DX Lab内で即時採点します。';
+  $('submitNote').textContent=linked?(sendsName?'提出時に氏名・4桁番号・解答をGoogleフォームへ自動送信します。全解答欄を回答してから提出してください。':'提出時に4桁番号・解答をGoogleフォームへ自動送信します。氏名はGoogleフォームへ送りません（速報PDF用にだけ使用します）。全解答欄を回答してから提出してください。'):'この試験はT-DX Lab内で即時採点します。';
   $('studentIdentityCard').classList.toggle('hidden',!linked);
   $('studentCodeReadonly').value=currentUser?.studentCode||'';
   $('studentName').value=currentStudentName||'';
@@ -295,7 +278,7 @@ function postGoogleForm(actionUrl,fields,pageHistory=''){
     let form=null,frame=null;
     try{
       if(!navigator.onLine)throw new Error('ネットワークに接続されていません。');
-      const u=new URL(actionUrl);if(u.origin!=='https://docs.google.com'||!/^\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+\/formResponse\/?$/.test(u.pathname)||u.search||u.hash)throw new Error('Googleフォーム送信先が不正です。');const action=u.toString();
+      const url=new URL(actionUrl);if(url.origin!=='https://docs.google.com'||!/^\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+\/formResponse\/?$/.test(url.pathname)||url.search||url.hash)throw new Error('Googleフォーム送信先が不正です。');const action=url.toString();
       const targetName=`tdx_student_form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       frame=document.createElement('iframe');
       frame.name=targetName;frame.style.display='none';frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
@@ -323,6 +306,28 @@ function postGoogleForm(actionUrl,fields,pageHistory=''){
     }
   });
 }
+async function refreshCurrentExamSubmissionConfig(){
+  if(!currentExam?.id)throw new Error('試験情報を確認できません。');
+  const latest=await fetchJsonWithMeta('data/exams.json');
+  const fresh=(latest.data?.exams||[]).find(e=>String(e.id)===String(currentExam.id));
+  if(!fresh)throw new Error('最新の試験データが見つかりません。先生に確認してください。');
+  const oldQs=currentExam.questions||[],newQs=fresh.questions||[];
+  const sameShape=oldQs.length===newQs.length&&oldQs.every((q,i)=>String(q.id)===String(newQs[i]?.id)&&String(q.label||'')===String(newQs[i]?.label||'')&&JSON.stringify((q.options||[]).map(String))===JSON.stringify((newQs[i]?.options||[]).map(String)));
+  if(!sameShape)throw new Error('試験内容が更新されています。いったん試験一覧へ戻り、もう一度開いてください。');
+  // 回答画面を開いた後に先生がGoogleフォーム連携を更新しても、提出直前に最新版だけ取り直す。
+  currentExam.formSubmission=fresh.formSubmission||null;
+  currentExam.googleFormUrl=fresh.googleFormUrl||'';
+  currentExam.status=fresh.status;
+  currentExam.published=fresh.published;
+  currentExam.publishWindow=fresh.publishWindow||null;
+  currentExam.access=fresh.access||currentExam.access;
+  currentExam.updatedAt=fresh.updatedAt||currentExam.updatedAt;
+  const idx=exams.findIndex(e=>String(e.id)===String(currentExam.id));
+  if(idx>=0)exams[idx]={...exams[idx],formSubmission:currentExam.formSubmission,googleFormUrl:currentExam.googleFormUrl,status:currentExam.status,published:currentExam.published,publishWindow:currentExam.publishWindow,access:currentExam.access,updatedAt:currentExam.updatedAt};
+  dataVersionMeta.exams=latest.data?.updatedAt||latest.lastModified||dataVersionMeta.exams;
+  updateVersionStatus();
+  return currentExam.formSubmission;
+}
 async function sendCurrentExamToGoogle(answers,name){
   if(!currentExam.formSubmission)return {sent:false,reason:'not_configured'};
   if(!validFormSubmissionConfig())throw new Error('Googleフォーム連携設定が不完全です。担当の先生に知らせてください。');
@@ -340,181 +345,89 @@ async function sendCurrentExamToGoogle(answers,name){
   await postGoogleForm(f.actionUrl,fields,f.pageHistory);
   return {sent:true,attemptedAt:new Date().toISOString(),entryCount:Object.keys(fields).length};
 }
-
-function receiverOriginAllowed(origin){
-  try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com')||u.hostname.endsWith('.script.googleusercontent.com'))}catch(_){return false}
+function directQuestionShape(exam){return JSON.stringify((exam?.questions||[]).map(q=>[String(q.id),String(q.label||''),(q.options||[]).map(String)]))}
+function saveDirectSnapshot(snapshot,state){
+  snapshot.directState=state;
+  try{localStorage.setItem(answerSnapshotKey(snapshot.examId,currentUser.studentCode),JSON.stringify(snapshot));return true}catch(_){return false}
 }
-function receiptNonce(){return [...crypto.getRandomValues(new Uint8Array(16))].map(v=>v.toString(16).padStart(2,'0')).join('')}
-function requestVerifiedReceipt(payload,timeout=70000){
-  return new Promise((resolve,reject)=>{
-    let url;try{url=new URL(STUDENT_RECEIVER_URL);if(url.protocol!=='https:'||url.hostname!=='script.google.com'||!/^\/(?:a\/macros\/[^/]+\/|macros\/)s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname)||url.search||url.hash)throw new Error()}catch(_){reject(new Error('受信確認サービスが未設定です。先生に連絡してください。'));return}
-    if(!navigator.onLine){reject(new Error('ネットワークに接続されていません。'));return}
-    const nonce=receiptNonce(),frame=document.createElement('iframe'),form=document.createElement('form');
-    let timer,done=false;
-    const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',onMessage);form.remove();frame.remove();err?reject(err):resolve(value)};
-    const onMessage=e=>{const m=e.data;if(!receiverOriginAllowed(e.origin)||!m||m.type!=='TDX_RECEIPT_V1'||m.nonce!==nonce)return;const r=m.result;if(r?.verified===true&&r.storage==='oen_backup_v1'&&r.submissionId===payload.submissionId&&typeof r.receivedAt==='string'&&Number.isFinite(Date.parse(r.receivedAt)))finish(null,r);else finish(new Error(String(r?.message||'受信を確認できませんでした。')))};
-    window.addEventListener('message',onMessage);
-    timer=setTimeout(()=>finish(new Error('受信確認が時間内に完了しませんでした。再送信してください。')),timeout);
-    try{
-      frame.name='tdx_receipt_'+nonce;frame.hidden=true;frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
-      form.method='POST';form.action=url.toString();form.target=frame.name;form.acceptCharset='UTF-8';form.hidden=true;
-      Object.entries({action:'backupStudentAnswer',nonce,payload:JSON.stringify(payload)}).forEach(([name,value])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input)});
-      document.body.appendChild(form);HTMLFormElement.prototype.submit.call(form);
-      // Keep the iframe alive until a verified reply or timeout. No credential in URL/localStorage.
-      // The POST form and frame are removed only on confirmation/timeout.
-    }catch(e){finish(e)}
-  });
+function setSubmissionBusy(value){
+  submissionBusy=value;
+  for(const id of ['submitBtn','pdfBtn','resultBackBtn','resultAnalysisBtn','logoutBtn','tdxReloadBtn','backBtn']){const b=$(id);if(b)b.disabled=value;}
+  if($('pdfBtn'))$('pdfBtn').textContent=value?'成績表をPDF保存（送信処理待ち）':'成績表をPDF保存';
 }
-function questionShape(exam){return JSON.stringify((exam?.questions||[]).map(q=>[String(q.id),String(q.label||''),(q.options||[]).map(String)]))}
-function formShape(exam){const f=exam?.formSubmission;if(!f)return '';return JSON.stringify([String(f.actionUrl||''),String(f.studentCodeEntry||''),String(f.nameEntry||''),String(f.rawAnswerEntry||''),(f.questionEntries||[]).map(m=>[String(m.questionId),String(m.entry||''),String(m.valueFormat||''),String(m.sampleValue||'')])])}
-function makePendingSubmission(exam,answers,name){return {answers:{...answers},savedAt:new Date().toISOString(),receipt:{state:'pending',submissionId:receiptNonce(),examId:String(exam.id),shape:questionShape(exam),formShape:formShape(exam),resetEpoch:sessionResetEpoch,hadName:!!name}}}
-function persistPendingSubmission(snapshot){
-  try{localStorage.setItem(answerSnapshotKey(snapshot.receipt.examId,currentUser.studentCode),JSON.stringify(snapshot));return true}catch(_){return false}
+const waitDirect=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitDirectCountdown(ms){
+  const deadline=Date.now()+ms;
+  do{const remaining=Math.max(0,deadline-Date.now());lastFormSendState={phase:'wait',seconds:Math.ceil(remaining/1000)};renderDirectSendStatus();if(!remaining)break;await waitDirect(Math.min(250,remaining));}while(true);
 }
-function setReceiptState(snapshot,state,receivedAt=''){
-  snapshot.receipt.state=state;if(receivedAt)snapshot.receipt.receivedAt=receivedAt;
-  return persistPendingSubmission(snapshot);
+function renderDirectSendStatus(){
+  const box=$('formSendResult');if(!box)return;box.replaceChildren();
+  const st=lastFormSendState||{};
+  if(st.reason==='not_configured'||(!currentExam?.formSubmission&&!st.phase&&!st.error)){box.classList.add('hidden');return;}
+  const title=document.createElement('strong'),msg=document.createElement('span');
+  const busy=['wait','send','grace'].includes(st.phase);
+  box.className='form-send-result '+(busy?'direct-wait':st.sent?'success':'error');box.setAttribute('aria-live','polite');box.setAttribute('aria-busy',String(busy));
+  if(st.phase==='wait'){title.textContent=`回答送信を準備しています（あと ${st.seconds} 秒）`;msg.textContent='通信集中を防ぐため送信時間を調整しています。画面を閉じないでください。';}
+  else if(st.phase==='send'){title.textContent='Googleフォームへの送信処理中';msg.textContent='試験設定を確認し、回答を送信しています。画面を閉じないでください。';}
+  else if(st.phase==='grace'){title.textContent='回答の送信処理を実行しました';msg.textContent='通信のための待機時間です。PDF保存ボタンが有効になるまで画面を閉じないでください。';}
+  else if(st.sent){title.textContent='✓ Googleフォームへの送信処理終了';msg.textContent='成績表をPDF保存できます。Googleフォーム側での受信は確認できません。';}
+  else{title.textContent='⚠ Googleフォームへの送信処理が完了しませんでした';msg.textContent=(st.error||'送信状態を確認できませんでした。')+' 成績表はPDF保存できます。担当の先生に知らせてください。';}
+  box.append(title,msg);
+  if(!submissionBusy&&!st.sent&&st.retryable&&pendingDirectSubmission){const b=document.createElement('button');b.type='button';b.className='orange';b.textContent='回答を再送信する';b.onclick=()=>{if(st.recovered&&!confirm('前回の回答が届いている場合は重複する可能性があります。再送信しますか？'))return;runDirectSubmission(pendingDirectSubmission);};box.append(b);}
 }
-async function sendPendingSubmission(snapshot,name){
-  if(!snapshot||!currentUser||!currentExam||!sessionAccessKey)throw new Error('再ログインしてください。');
-  if(navigator.onLine===false)throw new Error('ネットワークに接続されていません。接続を確認して再送信してください。');
-  if(snapshot.receipt.shape!==questionShape(currentExam)||snapshot.receipt.formShape!==formShape(currentExam)||snapshot.receipt.resetEpoch!==sessionResetEpoch)throw new Error('試験またはフォームの設定が変更されています。先生に連絡してください。');
-  await new Promise(resolve=>setTimeout(resolve,Math.floor(Math.random()*3500)));
-  const receipt=await requestVerifiedReceipt({submissionId:snapshot.receipt.submissionId,examId:String(currentExam.id),studentCode:currentUser.studentCode,accessKey:sessionAccessKey,resetEpoch:sessionResetEpoch,actionUrl:currentExam.formSubmission.actionUrl,shape:snapshot.receipt.shape,formShape:snapshot.receipt.formShape,answers:snapshot.answers});
-  return receipt;
-}
-async function refreshCurrentExamSubmissionConfig(){
-  if(!currentExam?.id)throw new Error('試験情報を確認できません。');
-  const latest=await fetchJsonWithMeta('data/exams.json',12000);
-  const fresh=(latest.data?.exams||[]).find(e=>String(e.id)===String(currentExam.id));
-  if(!fresh)throw new Error('最新の試験データが見つかりません。先生に確認してください。');
-  const oldQs=currentExam.questions||[],newQs=fresh.questions||[];
-  const sameShape=oldQs.length===newQs.length&&oldQs.every((q,i)=>String(q.id)===String(newQs[i]?.id)&&String(q.label||'')===String(newQs[i]?.label||''));
-  if(!sameShape)throw new Error('試験内容が更新されています。いったん試験一覧へ戻り、もう一度開いてください。');
-  // 回答画面を開いた後に先生がGoogleフォーム連携を更新しても、提出直前に最新版だけ取り直す。
-  currentExam.formSubmission=fresh.formSubmission||null;
-  currentExam.googleFormUrl=fresh.googleFormUrl||'';
-  currentExam.status=fresh.status;
-  currentExam.published=fresh.published;
-  currentExam.publishWindow=fresh.publishWindow||null;
-  currentExam.access=fresh.access||currentExam.access;
-  currentExam.updatedAt=fresh.updatedAt||currentExam.updatedAt;
-  const idx=exams.findIndex(e=>String(e.id)===String(currentExam.id));
-  if(idx>=0)exams[idx]={...exams[idx],formSubmission:currentExam.formSubmission,googleFormUrl:currentExam.googleFormUrl,status:currentExam.status,published:currentExam.published,publishWindow:currentExam.publishWindow,access:currentExam.access,updatedAt:currentExam.updatedAt};
-  dataVersionMeta.exams=latest.data?.updatedAt||latest.lastModified||dataVersionMeta.exams;
-  updateVersionStatus();
-  return currentExam.formSubmission;
-}
-// Only transient failures are retried automatically. Teacher intervention errors
-// (unregistered form, changed configuration, credentials, closed exam) stop immediately.
-function transientReceiptError(error){
-  if(navigator.onLine===false)return false;
-  const m=String(error?.message||'');
-  return error?.name==='TypeError'||error?.name==='AbortError'||
-    /^(?:受信確認が時間内に完了しませんでした|最新の試験設定を時間内に確認できませんでした|送信が集中しています|最新の試験・生徒情報を取得できません|受信を確認できません。時間をおいて再送信してください|回答の記録を確認できません。再送信してください|フォームの登録情報が変更されています。再送信してください)/.test(m)||
-    /^data\/exams\.json: (?:408|429|5\d\d)$/.test(m);
-}
-function receiptRequired(){return !!(currentExam?.formSubmission||pendingSubmission)}
-function receiptPdfAllowed(){return !submissionBusy&&(!receiptRequired()||lastFormSendState?.verified===true)}
-function updateReceiptControls(){
-  const pdfBtn=$('pdfBtn');if(pdfBtn){pdfBtn.disabled=!receiptPdfAllowed();pdfBtn.textContent=receiptPdfAllowed()?'成績表をPDF保存':submissionBusy?'受信確認中（PDF保存待ち）':'受信確認後にPDF保存できます';}
-  ['resultBackBtn','resultAnalysisBtn','logoutBtn','tdxReloadBtn'].forEach(id=>{if($(id))$(id).disabled=submissionBusy});
-}
-const waitReceiptRetry=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function runReceiptAttempts(snapshot,name,maxRetries=2){
-  if(!snapshot.receipt.submissionId)snapshot.receipt.submissionId=receiptNonce();
-  for(let attempt=0;attempt<=maxRetries;attempt++){
-    lastFormSendState={verified:false,saved:persistPendingSubmission(snapshot),checking:true,attempt:attempt+1};
-    renderReceiptStatus();
-    try{
-      await refreshCurrentExamSubmissionConfig();
-      const receipt=await sendPendingSubmission(snapshot,name);
-      const saved=setReceiptState(snapshot,'verified',receipt.receivedAt);
-      // The backup is confirmed before dispatch. Never retry the external POST automatically.
-      let formAttempted=false;
-      try{const out=await sendCurrentExamToGoogle(snapshot.answers,name);formAttempted=out?.sent===true;}catch(_){/* Backup is already safe. */}
-      lastFormSendState={verified:true,receivedAt:receipt.receivedAt,saved,formAttempted};
-      return;
-    }catch(e){
-      const error=e.message||'受信未確認',saved=persistPendingSubmission(snapshot);
-      if(attempt>=maxRetries||!transientReceiptError(e)){
-        lastFormSendState={verified:false,saved,error};return;
-      }
-      const delay=attempt===0?4000+Math.floor(Math.random()*4000):10000+Math.floor(Math.random()*6000);
-      lastFormSendState={verified:false,saved,checking:true,retryIn:Math.ceil(delay/1000),attempt:attempt+2,error};
-      renderReceiptStatus();await waitReceiptRetry(delay);
-    }
-  }
+async function runDirectSubmission(snapshot){
+  if(submissionBusy||!currentUser||!currentExam||snapshot.examId!==String(currentExam.id))return;
+  setSubmissionBusy(true);let dispatched=false;
+  try{
+    await waitDirectCountdown(Math.floor(Math.random()*(SEND_SPREAD_MS+1)));
+    lastFormSendState={phase:'send'};renderDirectSendStatus();
+    if(navigator.onLine===false)throw new Error('ネットワークに接続されていません。');
+    if(snapshot.shape!==directQuestionShape(currentExam))throw new Error('試験内容が更新されています。先生に連絡してください。');
+    await refreshCurrentExamSubmissionConfig();
+    if(!eligible(currentExam,currentUser))throw new Error('試験の公開期間が終了したか、受験対象が変更されています。先生に連絡してください。');
+    if(!currentExam.formSubmission)throw new Error('Googleフォームの連携設定が変更されています。先生に連絡してください。');
+    if(currentExam.formSubmission.nameRequired&&!currentStudentName)throw new Error('氏名が必要です。先生に連絡してください。');
+    const state=await sendCurrentExamToGoogle(snapshot.answers,currentStudentName);
+    if(!state.sent)throw new Error('送信処理を開始できませんでした。');
+    dispatched=true;saveDirectSnapshot(snapshot,'dispatched');
+    lastFormSendState={phase:'grace'};renderDirectSendStatus();await waitDirect(SEND_GRACE_MS);
+    lastFormSendState=state;
+  }catch(e){console.error(e);if(!dispatched)saveDirectSnapshot(snapshot,'pending');lastFormSendState={sent:false,error:e.name==='AbortError'?'試験設定の確認が時間内に完了しませんでした。':String(e.message||'送信エラー'),retryable:!dispatched};}
+  finally{setSubmissionBusy(false);renderDirectSendStatus();}
 }
 async function submitExam(){
-  if(submissionBusy)return;
+  if(submissionBusy||!currentExam||!currentUser)return;
   if(!eligible(currentExam,currentUser)){alert('この試験の公開期間は終了しました。回答は送信できません。');renderExamList();show('examListPanel');return}
+  if(!currentExam.formSubmission){
+    setSubmissionBusy(true);
+    try{await refreshCurrentExamSubmissionConfig();if(!eligible(currentExam,currentUser))throw new Error('この試験の公開期間は終了しました。');}
+    catch(e){alert(e.message||'最新の試験設定を確認できませんでした。');return;}
+    finally{setSubmissionBusy(false);}
+  }
   const answers=collectAnswers(),missing=currentExam.questions.length-Object.keys(answers).length,linked=!!currentExam.formSubmission;
   if(linked&&missing){alert(`未回答が${missing}個あります。すべての解答欄を回答してから提出してください。`);return}
   if(!linked&&missing&&!confirm(`未回答が${missing}個あります。このまま提出しますか？`))return;
   const name=$('studentName')?.value.trim()||'';
-  if(linked&&currentExam.formSubmission.nameRequired&&!name){alert('氏名を入力してください。');$('studentName').focus();return}
-  currentStudentName=name;
-  const btn=$('submitBtn'),old=btn.textContent;btn.disabled=true;submissionBusy=true;
-  btn.textContent=linked?'採点・受信確認中…':'採点中…';
-  try{
-    if(!linked){
-      saveStudentAnswerSnapshot(answers);try{await refreshCurrentExamSubmissionConfig()}catch(e){alert('最新の試験設定を確認できません。再度提出してください。');return}
-      if(currentExam.formSubmission){alert('フォーム連携が更新されました。もう一度提出してください。');return}
-      lastFormSendState={sent:false,reason:'not_configured'};
-      lastResult=TDX.scoreExam(currentExam,answers);renderResult(lastResult,answers);show('resultPanel');window.scrollTo(0,0);
-    }else{
-      pendingSubmission=makePendingSubmission(currentExam,answers,name);
-      lastFormSendState={verified:false,saved:persistPendingSubmission(pendingSubmission),checking:true,attempt:1};
-      lastResult=TDX.scoreExam(currentExam,answers);renderResult(lastResult,answers);show('resultPanel');window.scrollTo(0,0);
-      // Yield for rendering before the first network request. No background submission after closing the page.
-      await waitReceiptRetry(0);
-      await runReceiptAttempts(pendingSubmission,name);
-    }
-  }finally{btn.disabled=false;btn.textContent=old;submissionBusy=false;renderReceiptStatus()}
+  if(linked&&currentExam.formSubmission?.nameRequired&&!name){alert('氏名を入力してください。');$('studentName').focus();return}
+  currentStudentName=name;pendingDirectSubmission=null;
+  lastResult=TDX.scoreExam(currentExam,answers);
+  if(linked){
+    pendingDirectSubmission={examId:String(currentExam.id),answers:{...answers},shape:directQuestionShape(currentExam),savedAt:new Date().toISOString(),hadName:!!name};
+    saveDirectSnapshot(pendingDirectSubmission,'pending');lastFormSendState={phase:'wait',seconds:15};
+  }else{saveStudentAnswerSnapshot(answers);lastFormSendState={sent:false,reason:'not_configured'};}
+  renderResult(lastResult,answers);show('resultPanel');window.scrollTo(0,0);
+  if(linked)await runDirectSubmission(pendingDirectSubmission);
 }
-function renderReceiptStatus(){
-  updateReceiptControls();
-  const box=$('formSendResult');if(!box)return;
-  box.replaceChildren();
-  if(!receiptRequired()){box.classList.add('hidden');return}
-  const hero=document.querySelector('#resultSheet .score-hero');if(hero&&hero.nextElementSibling!==box)hero.after(box);
-  const st=lastFormSendState||{};
-  box.className='form-send-result '+(st.verified?'success':st.checking?'receipt-checking':'error');
-  box.setAttribute('aria-live','polite');
-  box.setAttribute('aria-busy',String(!!st.checking));
-  const title=document.createElement('strong'),msg=document.createElement('span');
-  const savedText=st.saved?'解答はこのブラウザに保存されています。':'解答は現在の画面に保持されています。画面を閉じないでください。';
-  if(st.verified){title.textContent='✓ 回答保存確認済';msg.textContent='学校のOEN回答保存システムに解答が記録されました。成績表をPDF保存できます。 '+(st.formAttempted?'Googleフォームへの送信処理も開始しました（フォーム側の受信は未確認）。':'Googleフォームへの送信処理は開始できませんでした。先生に連絡してください。');}
-  else if(st.checking){title.textContent=st.retryIn?'⏳ 自動再送信を準備中…':'⏳ 回答の保存を確認中…';msg.textContent=savedText+' '+(st.retryIn?`約${st.retryIn}秒後に自動再送信します（再送信 ${st.attempt-1}/2）。`:st.attempt>1?`自動再送信 ${st.attempt-1}/2 を実行中です。`:'採点結果を先に表示しています。')+' 受信確認が完了するまで画面を閉じないでください。';}
-  else{title.textContent='⚠ 回答の保存を確認できませんでした';msg.textContent=savedText+' '+(st.error||'')+' 状況を確認してから回答を再送信してください。';}
-  box.append(title,msg);
-  if(!st.verified&&!st.checking&&pendingSubmission&&!submissionBusy){const b=document.createElement('button');b.type='button';b.className='orange';b.textContent='回答を再送信する';b.onclick=retryPendingSubmission;box.append(b);}
-}
-async function retryPendingSubmission(){
-  if(submissionBusy||!pendingSubmission||!currentExam||!currentUser||lastFormSendState?.verified)return;
-  submissionBusy=true;
-  try{await runReceiptAttempts(pendingSubmission,currentStudentName,0);}
-  finally{submissionBusy=false;renderReceiptStatus()}
-}
-function renderPendingReceipts(){
-  const root=$('examList');if(!root||!currentUser)return;
-  for(const exam of exams.filter(e=>audienceAllowed(e,currentUser))){
-    const snapshot=loadStudentAnswerSnapshot(exam.id);if(snapshot?.receipt?.state!=='pending')continue;
-    const card=document.createElement('div');card.className='exam-card';
-    const h=document.createElement('h3'),p=document.createElement('p'),b=document.createElement('button');
-    h.textContent=exam.title;p.textContent='受信未確認の回答がこの端末に残っています。';b.type='button';b.textContent='保存済み回答の確認・再送信';b.onclick=()=>resumePendingSubmission(exam.id);card.append(h,p,b);root.prepend(card);
-  }
-}
-function resumePendingSubmission(examId){
+function recoverDirectAnswer(examId){
   if(submissionBusy||!currentUser)return;
-  const exam=exams.find(e=>e.id===examId),snapshot=loadStudentAnswerSnapshot(examId);
-  if(!exam||!audienceAllowed(exam,currentUser)||snapshot?.receipt?.state!=='pending')return;
-  if(snapshot.receipt.shape!==questionShape(exam)||snapshot.receipt.formShape!==formShape(exam)||snapshot.receipt.resetEpoch!==sessionResetEpoch){alert('試験設定が変更されています。保存した回答は消さず、先生に連絡してください。');return}
-  let name='';if(snapshot.receipt.hadName||exam.formSubmission?.nameRequired){const value=prompt('速報PDF・回答確認に使用する氏名を入力してください。');if(value===null)return;name=value.trim();if(exam.formSubmission?.nameRequired&&!name){alert('氏名を入力してください。');return}}
-  currentExam=exam;currentStudentName=name;pendingSubmission=snapshot;
-  lastResult=TDX.scoreExam(exam,snapshot.answers);lastFormSendState={verified:false,saved:true};
-  renderResult(lastResult,snapshot.answers);show('resultPanel');window.scrollTo(0,0);
+  const exam=exams.find(e=>String(e.id)===String(examId)),old=loadStudentAnswerSnapshot(examId);
+  if(!exam||!audienceAllowed(exam,currentUser)||!old||!(old.directState==='pending'||old.receipt?.state==='pending'))return;
+  const shape=directQuestionShape(exam),oldShape=old.shape||old.receipt?.shape;
+  if(oldShape!==shape||!exam.questions.every(q=>q.options.map(String).includes(String(old.answers[q.id]??'')))){alert('試験内容が変わっています。保存済みの回答は消さず、先生に連絡してください。');return}
+  let name='';if(old.hadName||old.receipt?.hadName||exam.formSubmission?.nameRequired){const v=prompt('成績表に使用する氏名を入力してください。');if(v===null)return;name=v.trim();}
+  currentExam=exam;currentStudentName=name;pendingDirectSubmission={examId:String(exam.id),shape,answers:{...old.answers},savedAt:old.savedAt,hadName:!!name};
+  lastResult=TDX.scoreExam(exam,old.answers);lastFormSendState={sent:false,error:'端末内に保存された回答です。前回のフォーム受信状況は不明です。再送信は重複する場合があります。',retryable:!!exam.formSubmission&&eligible(exam,currentUser),recovered:true};
+  renderResult(lastResult,old.answers);show('resultPanel');window.scrollTo(0,0);
 }
 function sectionStat(section,r){
   const rows=r.detail.filter(d=>d.q.section===section.id),correct=rows.filter(d=>d.correct).length,total=rows.length;
@@ -531,8 +444,8 @@ function renderResult(r,answers){
       : `conic-gradient(#3de5ff 0%, #4a72ff ${scorePct.toFixed(3)}%, rgba(255,255,255,.1) ${scorePct.toFixed(3)}% 100%)`;
     scoreOrbit.setAttribute('aria-label',`得点率 ${Math.round(scorePct)}%`);
   }
-  const analysisBtn=$('resultAnalysisBtn');if(analysisBtn){analysisBtn.classList.toggle('hidden',!analysisEntryFor(currentExam.id));analysisBtn.onclick=()=>openStudentAnalysis(currentExam.id)}
-  renderReceiptStatus();
+  const analysisBtn=$('resultAnalysisBtn');if(analysisBtn){analysisBtn.classList.toggle('hidden',!analysisEntryFor(currentExam.id));analysisBtn.onclick=()=>{if(!submissionBusy)openStudentAnalysis(currentExam.id)}}
+  renderDirectSendStatus();
   const bars=$('sectionBars');bars.innerHTML='';currentExam.sections.forEach(s=>{const st=sectionStat(s,r);bars.insertAdjacentHTML('beforeend',`<div class="bar-row"><strong>${s.name}</strong><div class="bar"><div style="width:${st.rate}%"></div></div><div>${st.score}/${st.points}点<br><span class="small muted">正答率 ${st.rate}%</span></div></div>`) });
   const body=$('detailBody');body.innerHTML='';r.detail.forEach(d=>{const answer=d.answer||'未回答';let correctText=d.q.answer;if(d.q.type.includes('unordered')&&d.q.groupAnswers)correctText=d.q.groupAnswers.join('・');const earned=d.groupAward??d.earned;body.insertAdjacentHTML('beforeend',`<tr><td>${d.q.label}</td><td>${answer}</td><td>${correctText}</td><td class="${d.correct?'ok':'ng'}">${d.correct?'○':'×'}</td><td>${earned}</td></tr>`) });
 }
@@ -558,8 +471,6 @@ function analysisScopeSnapshot(entry){
   return {snapshot:entry.overall,label:'全体'};
 }
 async function openStudentAnalysis(examId){
-  if(submissionBusy)return;
-  if(pendingSubmission?.receipt?.state==='pending'&&lastFormSendState?.saved===false){alert('解答を端末に保存できていません。この画面で再送信してください。');return}
   const entry=await ensureAnalysisEntry(examId);if(!entry?.overall?.questions){alert('この試験の分析結果はまだ公開されていないか、公開データの更新がまだ反映されていません。少し待ってから最新状態を再読込してください。');return}
   if(!analysisVisibleToCurrentUser(entry)){alert('この分析結果はあなたのクラスには公開されていません。');return}
   currentExam=analysisExamShell(entry);publicAnalysisScope=analysisClassEntry(entry).snapshot?'class':'all';$('publicAnalysisSort').value='rate-desc';renderPublicAnalysis();show('analysisPanel');window.scrollTo(0,0);
@@ -602,7 +513,7 @@ function buildQuickPdfSheet(r){
   const sectionTitle=document.createElement('div');sectionTitle.className='pdf-section-title';sectionTitle.innerHTML='<span>SECTION PERFORMANCE</span><h2>大問別の得点・正答率</h2>';sheet.appendChild(sectionTitle);
   const grid=document.createElement('div');grid.className='pdf-section-grid';
   currentExam.sections.forEach(s=>{const st=sectionStat(s,r);const card=document.createElement('div');card.className='pdf-section-card';card.innerHTML=`<div class="pdf-section-card-top"><strong></strong><span>${st.score} / ${st.points}点</span></div><div class="pdf-rate-line"><div><i style="width:${st.rate}%"></i></div><b>${st.rate}%</b></div><div class="pdf-correct-count">正答 ${st.correct} / ${st.total}</div>`;card.querySelector('strong').textContent=s.name;grid.appendChild(card)});sheet.appendChild(grid);
-  const note=document.createElement('div');note.className='pdf-quick-note';const label=document.createElement('strong'),body=document.createElement('span');label.textContent='速報版';body.textContent='提出直後の採点結果です。クラス平均・全体分布は含みません。'+(currentExam.formSubmission?' ／ OEN回答保存：'+(lastFormSendState?.verified?'保存確認済':'保存未確認（先生に連絡）'):'');note.append(label,body);sheet.appendChild(note);
+  const note=document.createElement('div');note.className='pdf-quick-note';note.innerHTML='<strong>速報版</strong><span>このPDFは提出直後の採点結果です。クラス平均・全体分布などの集計結果は含みません。</span>';sheet.appendChild(note);
   const footer=document.createElement('div');footer.className='pdf-quick-footer';footer.textContent='T-DX Lab - 学びを、データで次の一問へ。';sheet.appendChild(footer);
   return sheet;
 }
@@ -653,8 +564,8 @@ function addCanvasToPdfPage(doc,canvas){
   doc.addImage(canvas.toDataURL('image/jpeg',0.94),'JPEG',x,y,w,h,undefined,'FAST');
 }
 async function pdf(){
+  if(submissionBusy)return;
   if(!lastResult||!currentExam||!currentUser)return;
-  if(!receiptPdfAllowed()){alert('回答受信確認が完了してからPDFを保存してください。');return}
   const btn=$('pdfBtn'),old=btn.textContent;btn.disabled=true;btn.textContent='PDF作成中…';
   const name=`${currentExam.subject}_${currentExam.title}_${currentUser.studentCode}_速報版.pdf`.replace(/[\\/:*?"<>|]/g,'_');
   try{
@@ -687,10 +598,10 @@ async function closeQrScanner(){
   if(qrScanner){try{await qrScanner.stop()}catch(e){} try{await qrScanner.clear()}catch(e){} qrScanner=null}
   $('qrModal').classList.add('hidden');
 }
-$('loginBtn').onclick=login;$('logoutBtn').onclick=()=>{if(submissionBusy)return;if(pendingSubmission?.receipt?.state==='pending'&&lastFormSendState?.saved===false){alert('解答を端末に保存できていません。この画面で再送信してください。');return}sessionAccessKey='';pendingSubmission=null;$('accessCode').value='';currentUser=null;currentExam=null;currentStudentName='';lastFormSendState=null;accessibleExams=[];$('studentName').value='';show('loginPanel')};$('backBtn').onclick=()=>show('examListPanel');$('resultBackBtn').onclick=()=>{if(submissionBusy)return;if(pendingSubmission?.receipt?.state==='pending'&&lastFormSendState?.saved===false){alert('解答を端末に保存できていません。この画面で再送信してください。');return}renderExamList();show('examListPanel')};$('analysisBackBtn').onclick=()=>show('examListPanel');$('submitBtn').onclick=submitExam;$('pdfBtn').onclick=pdf;
+$('loginBtn').onclick=login;$('logoutBtn').onclick=()=>{if(submissionBusy)return;currentUser=null;currentExam=null;currentStudentName='';lastFormSendState=null;accessibleExams=[];$('studentName').value='';show('loginPanel')};$('backBtn').onclick=()=>show('examListPanel');$('resultBackBtn').onclick=()=>{if(submissionBusy)return;renderExamList();show('examListPanel')};$('analysisBackBtn').onclick=()=>show('examListPanel');$('submitBtn').onclick=submitExam;$('pdfBtn').onclick=pdf;
 $('analysisClassBtn').onclick=()=>{publicAnalysisScope='class';renderPublicAnalysis()};$('analysisAllBtn').onclick=()=>{publicAnalysisScope='all';renderPublicAnalysis()};$('publicAnalysisSort').onchange=renderPublicAnalysis;
 $('qrLoginBtn').onclick=openQrScanner;$('qrCloseBtn').onclick=closeQrScanner;
-window.addEventListener('beforeunload',e=>{if(submissionBusy||(pendingSubmission?.receipt?.state==='pending'&&lastFormSendState?.saved===false)){e.preventDefault();e.returnValue='';}});
 document.querySelector('.tdx-version-pill')?.replaceChildren('v'+APP_VERSION);
+window.addEventListener('beforeunload',e=>{if(submissionBusy){e.preventDefault();e.returnValue='';}});
 bindVersionStatus();
 loadData().catch(e=>{$('loginMsg').className='error small';$('loginMsg').textContent='データ読み込みに失敗しました。GitHub PagesまたはローカルWebサーバーで開いてください。'});
