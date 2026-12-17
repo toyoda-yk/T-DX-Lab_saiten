@@ -10,7 +10,8 @@ let previewMode='before';
 let editingExamId='';
 let systemAdminUnlocked=false;
 let teacherSessionEmail='',dataLoaded=false;
-const APP_VERSION='1.27.9';
+const APP_VERSION='1.28.0 BACKUP TEST2';
+const TDX_BACKUP_DEFAULT_ANALYSIS_VERSION=2;
 let dataVersionMeta={exams:'',users:'',examError:false,userError:false};
 
 function auditEvent(operation,target='',detail=''){
@@ -2224,6 +2225,7 @@ function answersFromGoogleResponseRow(exam,row,headers,identityIndexes=[]){
   return answers;
 }
 function resetCurrentAnalysis(){
+  if(analysisExcelImportBusy)return;
   const hasAnalysis=analysisRows.length||!$('analysisOutput')?.classList.contains('hidden')||$('responseFile')?.value;
   if(hasAnalysis&&!confirm('現在の分析結果と読み込んだ回答ファイルをリセットしますか？\n\n試験登録・模範解答・Googleフォーム回答・すでに生徒へ公開済みの分析は削除されません。'))return;
   analysisRows=[];analysisExam=null;excelAnalysisSnapshot=null;updateAnalysisExcelButton();
@@ -2235,16 +2237,38 @@ function resetCurrentAnalysis(){
   setAnalysisPublishMessage('分析をリセットしました。公開済みの生徒向け分析はそのまま残っています。新しいExcelを選んで再分析できます。','muted');
   refreshAnalysisPublishControls();
 }
-async function analyzeFile(){
+async function analyzeFile(options={}){
   if(analysisExcelImportBusy)return;
+  const f=$('responseFile').files[0];if(!f){alert('回答ExcelまたはCSVを選択してください。');return}
+  const exam=exams.find(e=>e.id===$('analysisExam').value);if(!exam){alert('分析する試験を選択してください。');return}
+  if($('publishStudentAnalysisBtn')?.disabled){alert('分析の公開処理中です。完了後に再度実行してください。');return}
+  const withoutBackup=options.withoutBackup===true;
+  if(withoutBackup&&!confirm('OENバックアップを照合せず、選択した回答ファイルだけで分析します。欠落した回答は補完されません。実行しますか？'))return;
+  const api=window.TDXBackupAnalysis;
   analysisExcelImportBusy=true;
-  const analyzeButton=$('analyzeBtn');if(analyzeButton)analyzeButton.disabled=true;
-  excelAnalysisSnapshot=null;updateAnalysisExcelButton();
+  const controls=['analyzeBtn','analysisExam','responseFile','resetAnalysisBtn','publishStudentAnalysisBtn'].map(id=>$(id)).filter(Boolean);
+  const disabled=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
+  const analyzeButton=$('analyzeBtn'),oldLabel=analyzeButton?.textContent;
+  if(analyzeButton)analyzeButton.textContent='分析準備中…';
+  analysisRows=[];analysisExam=null;excelAnalysisSnapshot=null;$('analysisOutput')?.classList.add('hidden');closeStudentAnalysisDetail();updateAnalysisExcelButton();
+  setAnalysisPublishMessage('分析中です。完了するまで公開できません。','muted');
+  let backupSummary=null;
+  const stillCurrent=()=>String($('analysisExam')?.value||'')===String(exam.id)&&$('responseFile')?.files?.[0]===f&&exams.find(e=>e.id===exam.id)===exam;
   try{
-    const f=$('responseFile').files[0];if(!f){alert('回答ExcelまたはCSVを選択してください。');return}
-    analysisExam=exams.find(e=>e.id===$('analysisExam').value);if(!analysisExam){alert('分析する試験を選択してください。');return}
-    const rows=await readRows(f);if(rows.length<2){alert('回答データが見つかりません。');return}
-    const headers=rows[0]||[],qCount=(analysisExam.questions||[]).length;if(!qCount){alert('選択した試験に設問データがありません。');return}
+    api?.setAnalysisBusy(true);
+    let rows=await readRows(f);
+    if(!stillCurrent())throw new Error('試験または回答ファイルが変更されました。再度分析してください。');
+    if(exam.formSubmission&&!withoutBackup){
+      if(!api?.prepare)throw new Error('バックアップ連携が読み込まれていません。教員画面を再読み込みしてください。補完なしで自動分析は行いません。');
+      if(analyzeButton)analyzeButton.textContent='バックアップ照合中…';
+      const prepared=await api.prepare(exam,rows,stillCurrent);
+      rows=prepared.rows;backupSummary=prepared.summary;
+    }else{backupSummary={mode:withoutBackup?'manual':'unlinked'};}
+    if(!stillCurrent())throw new Error('試験または回答ファイルが変更されました。再度分析してください。');
+    if(rows.length<2)throw new Error('分析できる回答データが見つかりません。');
+    analysisExam=exam;
+    if(analyzeButton)analyzeButton.textContent='採点・集計中…';
+    const headers=rows[0]||[],qCount=(analysisExam.questions||[]).length;if(!qCount)throw new Error('選択した試験に設問データがありません。');
     const responseMode=detectGoogleResponseMode(headers);
     const timestampIndex=findHeaderIndex(headers,['タイムスタンプ','timestamp'],0);
     const nameIndex=findHeaderIndex(headers,['名前','氏名','name'],-1);
@@ -2272,21 +2296,28 @@ async function analyzeFile(){
       valid.push({code,name:name||'（氏名なし）',classKey:code.slice(0,Number($('classDigits').value)||2),answers,score,timestampValue,timestampMs,rowIndex:i});
       duplicateCountByCode.set(code,(duplicateCountByCode.get(code)||0)+1);
     }
-    if(!valid.length){alert('分析できる回答行を認識できませんでした。4桁番号と回答データを確認してください。');return}
+    if(!valid.length)throw new Error('分析できる回答行を認識できませんでした。4桁番号と回答データを確認してください。');
     const latest=new Map();
     valid.forEach(row=>{const prev=latest.get(row.code);if(!prev||isLaterResponse(row,prev))latest.set(row.code,row)});
     analysisRows=[...latest.values()].sort((a,b)=>a.code.localeCompare(b.code));
     const duplicateCodes=[...duplicateCountByCode.entries()].filter(([,n])=>n>1).map(([code,n])=>({code,count:n,removed:n-1}));
-    analysisMeta={raw:Math.max(0,rows.length-1),valid:valid.length,participants:analysisRows.length,duplicates:valid.length-analysisRows.length,tests,ignored,fileName:f.name,duplicateCodes,responseMode,rawPayloadUsed,rawPayloadMissing,rawPayloadMismatch,sharedFallbackRows};
+    analysisMeta={raw:Math.max(0,rows.length-1),valid:valid.length,participants:analysisRows.length,duplicates:valid.length-analysisRows.length,tests,ignored,fileName:f.name,duplicateCodes,responseMode,rawPayloadUsed,rawPayloadMissing,rawPayloadMismatch,sharedFallbackRows,backupSummary};
     const classes=[...new Set(analysisRows.map(r=>r.classKey))].sort();
     $('classFilter').innerHTML='<option value="ALL">全クラス</option>'+classes.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
     $('questionSort').value='rate-asc';$('questionFilter').value='all';$('studentSort').value='score-desc';
     $('analysisOutput').classList.remove('hidden');closeStudentAnalysisDetail();renderAnalysis();
     excelAnalysisSnapshot={exam:analysisExam,rows:analysisRows};updateAnalysisExcelButton();
     setAnalysisExcelMessage('Excel：選択中のクラスの全設問・大問別集計を保存します（設問の絞り込みは適用しません）。');
-    auditEvent('回答分析',analysisExam.title,`採用 ${analysisRows.length}人 / 重複 ${analysisMeta.duplicates}件 / テスト送信除外 ${analysisMeta.tests}件`);
-  }catch(e){console.error(e);alert(e.message||'回答ファイルの分析中にエラーが発生しました。')}
-  finally{analysisExcelImportBusy=false;if(analyzeButton)analyzeButton.disabled=false;updateAnalysisExcelButton()}
+    api?.report(backupSummary,analysisRows.length);
+    setAnalysisPublishMessage('分析が完了しました。人数・照合結果を確認してから公開してください。','muted');
+    auditEvent('回答分析',analysisExam.title,`採用 ${analysisRows.length}人 / 重複 ${analysisMeta.duplicates}件 / テスト送信除外 ${analysisMeta.tests}件 / バックアップ補完 ${backupSummary?.mode==='checked'?backupSummary.added+'人':'未実施'}`);
+  }catch(e){
+    analysisRows=[];analysisExam=null;excelAnalysisSnapshot=null;$('analysisOutput')?.classList.add('hidden');
+    api?.reportError(e.message||'分析に失敗しました。');
+    setAnalysisPublishMessage('分析未完了。再度分析してください。公開済みデータは変更していません。','error');
+    console.error(e);alert(e.message||'回答ファイルの分析中にエラーが発生しました。');
+  }finally{analysisExcelImportBusy=false;controls.forEach((el,i)=>el.disabled=disabled[i]);if(analyzeButton)analyzeButton.textContent=oldLabel;api?.setAnalysisBusy(false);updateAnalysisExcelButton()}
+
 }
 function renderAnalysis(){
   updateAnalysisExcelButton();
@@ -2307,8 +2338,10 @@ function renderAnalysisImportSummary(rows){
   const rawChip=analysisMeta.rawPayloadUsed?`<span class="analysis-import-chip ok">T-DX原本 ${analysisMeta.rawPayloadUsed}件を使用</span>`:'';
   const rawMissing=analysisMeta.rawPayloadMissing?`<span class="analysis-import-chip warn">原本なし ${analysisMeta.rawPayloadMissing}件は従来列で分析</span>`:'';
   const sharedWarn=analysisMeta.sharedFallbackRows?`<small class="sample-note"><strong>注意：</strong> ${analysisMeta.sharedFallbackRows}件は、複数のT-DX解答欄を1つのGoogleフォーム項目にまとめた回答を原本なしで復元しています。並び順・重複回数を完全には復元できないため、生徒画面の得点と一致しない可能性があります。</small>`:'';
+  const b=analysisMeta.backupSummary;
+  const backupChip=b?.mode==='checked'?`<span class="analysis-import-chip ${b.different||b.unknown||b.skipped?'warn':'ok'}">OEN照合：保存 ${b.saved}人 / 補完 ${b.added}人 / 一致 ${b.matched}人 / 差異 ${b.different}人 / 比較不能 ${b.unknown}人 / 除外 ${b.skipped}件</span>`:b?.mode==='manual'?'<span class="analysis-import-chip warn">OEN照合なし（手動選択）</span>':b?.mode==='unlinked'?'<span class="analysis-import-chip warn">フォーム未連携：OEN照合対象外</span>':'';
   const mismatchWarn=analysisMeta.rawPayloadMismatch?`<small class="sample-note"><strong>別試験のT-DX原本 ${analysisMeta.rawPayloadMismatch}件を除外しました。</strong> 選択した試験と回答ファイルを確認してください。</small>`:'';
-  root.innerHTML=`<div class="analysis-import-main"><strong>${esc(analysisMeta.fileName||'回答ファイル')}</strong><span>読み込み ${analysisMeta.raw}件 → 採用 ${analysisMeta.participants}人</span>${modeChip}${rawChip}${rawMissing}<span class="analysis-import-chip ok">同一4桁番号は最新回答のみ採用</span>${dup}${tests}${ignored}</div>${duplicateText}${sharedWarn}${mismatchWarn}${rows.length<10?'<small class="sample-note">※ 現在の表示対象は10人未満です。1人の正誤で正答率が大きく動くため、テストデータでは数値の変化を確認する用途として見てください。</small>':''}`;
+  root.innerHTML=`<div class="analysis-import-main"><strong>${esc(analysisMeta.fileName||'回答ファイル')}</strong><span>読み込み ${analysisMeta.raw}件 → 採用 ${analysisMeta.participants}人</span>${modeChip}${backupChip}${rawChip}${rawMissing}<span class="analysis-import-chip ok">同一4桁番号は最新回答のみ採用</span>${dup}${tests}${ignored}</div>${duplicateText}${sharedWarn}${mismatchWarn}${rows.length<10?'<small class="sample-note">※ 現在の表示対象は10人未満です。1人の正誤で正答率が大きく動くため、テストデータでは数値の変化を確認する用途として見てください。</small>':''}`;
 }
 function renderHistogram(scores){
   const bins=Array(10).fill(0);scores.forEach(s=>bins[Math.min(9,Math.max(0,Math.floor(Number(s||0)/10)))]++);const m=Math.max(...bins,1);
@@ -2749,7 +2782,8 @@ async function deleteStudentAnalysisFromGas(){
   }catch(e){console.error(e);setAnalysisPublishMessage(`分析を削除できませんでした：${e.message||e}`,'error');alert(`公開済み分析の削除に失敗しました。\n\n${e.message||e}`)}finally{if(btn){btn.disabled=false;btn.textContent=old}}
 }
 async function publishStudentAnalysisToGas(){
-  if(!analysisExam||!analysisRows.length){alert('先に回答Excel / CSVを読み込んで分析してください。');return}
+  if(analysisExcelImportBusy){alert('分析完了後に公開してください。');return}
+  if(!analysisExam||!analysisRows.length||String($('analysisExam')?.value||'')!==String(analysisExam.id)){alert('先に回答Excel / CSVを読み込んで分析してください。');return}
   const btn=$('publishStudentAnalysisBtn'),old=btn.textContent;btn.disabled=true;btn.textContent='公開処理中…';
   setAnalysisPublishMessage('生徒用の公開データへ反映しています…');
   try{

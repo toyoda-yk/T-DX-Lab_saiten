@@ -1,4 +1,4 @@
-/* T-DX Lab — OEN backup export/merge, additive extension for v1.27.9. */
+/* T-DX Lab — OEN backup export/merge and default analysis (BACKUP TEST2). */
 (()=>{
   'use strict';
   const RECEIVER_URL='https://script.google.com/a/macros/oen.ed.jp/s/AKfycbznPlVe6lHcpXqGUygqDFI2c2nSPuySmUzOEojk8H-CiHcNe8uRnIhIaw6V8vkLpk6E/exec';
@@ -76,17 +76,45 @@
     const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(result.rows);XLSX.utils.book_append_sheet(wb,ws,'回答');
     const name=String(exam.title||'試験').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,80);XLSX.writeFile(wb,`${name}_${merged?'欠落補完':'OENバックアップ'}.xlsx`);
   }
+  async function fetchBackups(exam,stillCurrent=()=>true){
+    const id=String(exam.id),auth=await adminRequest('getBackupExportToken');
+    if(!/^[a-f0-9]{64}$/i.test(auth.token||''))throw new Error('取得認証を確認できません。GASのバージョンを確認してください。');
+    if(!stillCurrent())throw new Error('試験またはファイルが切り替わりました。再度実行してください。');
+    const r=await adminRequest('listBackupAnswers',{examId:id,token:auth.token});
+    if(r.examId!==id||!stillCurrent())throw new Error('試験またはファイルが切り替わりました。再度実行してください。');
+    if(!Array.isArray(r.rows)||!Number.isInteger(r.skipped)||r.skipped<0)throw new Error('バックアップ取得結果が不正です。');
+    return r;
+  }
   function mount(){
     const file=byId('responseFile'),select=byId('analysisExam');if(!file||!select||byId('backupExportPanel'))return;
     const panel=document.createElement('section');panel.id='backupExportPanel';panel.className='google-form-test-zone';panel.style.cssText='display:block;margin:14px 0;padding:14px;border:1px solid #60768a;border-radius:12px';
-    panel.innerHTML=`<strong>OEN回答バックアップ（テスト）</strong><p class="small muted">フォーム編集用URLの登録は不要です。選択した試験の保存済み回答を取得できます。補完は選択した回答Excel/CSVに存在しない4桁番号だけを追加し、既存の回答を上書きしません。異なる解答がある場合は件数を表示します。</p><div class="actions compact-actions"><button class="teacher-action" id="backupDownloadBtn" type="button">バックアップExcel</button><button class="secondary glass-btn" id="backupMergeBtn" type="button">回答Excelの欠落を補完</button></div><p class="small muted" id="backupExportMsg" role="status" aria-live="polite">試験を選択してください。取得はGAS所有者のみ。</p>`;
+    panel.innerHTML=`<strong>OEN回答バックアップ（TEST2）</strong><p class="small muted">通常の「欠落補完して分析する」でOEN照合・補完・分析を一括実行します。既存の回答は上書きしません。下のボタンでは従来どおりExcelも取得できます。</p><div class="actions compact-actions"><button class="teacher-action" id="backupDownloadBtn" type="button">バックアップExcel</button><button class="secondary glass-btn" id="backupMergeBtn" type="button">回答Excelの欠落を補完</button></div><p class="small muted" id="backupExportMsg" role="status" aria-live="polite">試験を選択してください。取得はGAS所有者のみ。</p>`;
     file.parentElement.appendChild(panel);
-    const download=byId('backupDownloadBtn'),merge=byId('backupMergeBtn'),msg=byId('backupExportMsg');let busy=false;
+    const download=byId('backupDownloadBtn'),merge=byId('backupMergeBtn'),msg=byId('backupExportMsg');let busy=false,analysisBusy=false;
+    const coreReady=typeof TDX_BACKUP_DEFAULT_ANALYSIS_VERSION!=='undefined'&&TDX_BACKUP_DEFAULT_ANALYSIS_VERSION===2;
+    const main=byId('analyzeBtn'),normal=document.createElement('button');normal.type='button';normal.id='analyzeWithoutBackupBtn';normal.className='secondary glass-btn';normal.textContent='補完なしで分析';
+    if(main&&coreReady){main.textContent='欠落補完して分析する（推奨）';main.insertAdjacentElement('afterend',normal);normal.addEventListener('click',()=>analyzeFile({withoutBackup:true}));}
     const say=(t,tone='muted')=>{msg.className='small '+tone;msg.textContent=t;};
-    const sync=()=>{download.disabled=busy||!select.value;merge.disabled=busy||!select.value||!file.files?.[0];};
-    select.addEventListener('change',()=>{if(!busy)say('試験を選択しました。');sync()});file.addEventListener('change',sync);new MutationObserver(sync).observe(select,{childList:true,subtree:true});
+    const sync=()=>{if(!coreReady&&main){main.disabled=true;main.textContent='教員画面の更新が必要';}download.disabled=busy||analysisBusy||!select.value;merge.disabled=busy||analysisBusy||!select.value||!file.files?.[0];normal.disabled=busy||analysisBusy||!select.value||!file.files?.[0];};
+    window.TDXBackupAnalysis={
+      setAnalysisBusy(value){analysisBusy=!!value;sync();},
+      async prepare(exam,original,stillCurrent){
+        if(busy)throw new Error('バックアップExcelの取得中です。完了後に分析してください。');
+        say('OENバックアップと照合中…','notice');
+        const r=await fetchBackups(exam,stillCurrent);
+        const out=backupWorkbook(exam,r.rows,original);
+        const summary={mode:'checked',saved:r.rows.filter(x=>x.code!=='9999').length,added:out.added,matched:out.matched,different:out.different,unknown:out.unknown,skipped:r.skipped};
+        return {rows:out.rows,summary};
+      },
+      report(b,n){
+        if(b?.mode==='checked')say(`OEN照合完了：保存済み ${b.saved}人／欠落補完 ${b.added}人／一致 ${b.matched}人／回答差異 ${b.different}人／比較不能 ${b.unknown}人／除外 ${b.skipped}件／分析対象 ${n}人。既存回答は維持。受験人数と照合してください。`,b.different||b.unknown||b.skipped?'notice':'success');
+        else say(`OEN照合なし（${b?.mode==='unlinked'?'フォーム未連携':'手動選択'}）：分析対象 ${n}人。欠落補完は実施していません。`,'notice');
+      },
+      reportError(message){say('分析未完了：'+message+' 再試行するか、必要に応じて補完なしで分析してください。','error');}
+    };
+    select.addEventListener('change',()=>{if(!busy&&coreReady)say('試験を選択しました。');sync()});file.addEventListener('change',sync);new MutationObserver(sync).observe(select,{childList:true,subtree:true});
     async function run(merged){
-      if(busy)return;
+      if(busy||analysisBusy)return;
       const id=String(select.value||''),exam=exams.find(e=>String(e.id)===id),originalFile=merged?file.files?.[0]:null;
       if(!exam||merged&&!originalFile)return;
       busy=true;sync();say('OENの回答保存システムから取得中…','notice');
@@ -101,7 +129,7 @@
         say(`保存済み ${r.rows.filter(x=>x.code!=='9999').length}人（テスト番号 ${r.rows.filter(x=>x.code==='9999').length}件）／${merged?'欠落補完':'出力'} ${out.added}人`+(merged?`・一致 ${out.matched}人・回答差異 ${out.different}人・比較不能 ${out.unknown}人（既存回答は維持）`:'')+(r.skipped?`・旧設定/破損等で除外 ${r.skipped}件`:'')+'。ダウンロードしたExcelは通常の回答分析から読み込めます。',r.skipped||out.different||out.unknown?'notice':'success');
       }catch(e){say(e.message||'取得できませんでした。','error');}finally{busy=false;sync();}
     }
-    download.addEventListener('click',()=>run(false));merge.addEventListener('click',()=>run(true));sync();
+    download.addEventListener('click',()=>run(false));merge.addEventListener('click',()=>run(true));sync();if(!coreReady)say('teacher.js が旧版です。2ファイルを更新してから強制再読み込みしてください。','error');
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
