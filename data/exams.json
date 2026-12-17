@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-17T23:38:58.114Z",
+  "updatedAt": "2026-12-17T23:39:49.675Z",
   "exams": [
     {
       "id": "exam_20261013_v9zftc",
@@ -7269,7 +7269,7 @@
         "mode": "auto"
       },
       "endedAt": null,
-      "updatedAt": "2026-12-17T23:38:49.816Z"
+      "updatedAt": "2026-12-17T23:39:42.802Z"
     }
   ]
 }
