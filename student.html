@@ -9,7 +9,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>生徒用 | T-DX Lab☆問題演習システム</title>
   <link rel="stylesheet" href="css/style.css?v=1.27.8">
-<style>.form-send-result.receipt-checking{border:1px solid #d9a441;background:rgba(217,164,65,.12);color:inherit}.form-send-result.receipt-checking strong{color:inherit}#pdfBtn:disabled,#resultBackBtn:disabled,#resultAnalysisBtn:disabled{opacity:.55;cursor:not-allowed}</style>
+<style>.form-send-result.direct-wait{border:1px solid #d9a441;background:rgba(217,164,65,.12);color:inherit}.form-send-result.direct-wait strong{color:inherit}#pdfBtn:disabled,#resultBackBtn:disabled,#resultAnalysisBtn:disabled{opacity:.55;cursor:not-allowed}</style>
 </head>
 <body class="future-app student-app tdx-v09-student">
 <header class="future-app-header portal-header">
@@ -20,7 +20,7 @@
     </a>
     <div class="app-header-tools">
       <div class="tdx-version-status" aria-label="システム更新状況">
-        <span class="tdx-version-pill">v1.28.0</span>
+        <span class="tdx-version-pill">v1.28.1</span>
         <button id="tdxReloadBtn" class="tdx-reload-btn" type="button">最新状態を再読込</button>
       </div>
       <a class="app-home-link portal-home-link" href="index.html">トップへ</a>
@@ -29,7 +29,7 @@
 </header>
 
 <main class="app-main">
-   <section id="loginPanel" class="portal-login-stage student-login-stage">
+    <section id="loginPanel" class="portal-login-stage student-login-stage">
     <div class="portal-login-copy">
       <p class="portal-overline">T-DX Lab☆ DIGITAL LEARNING SYSTEM</p>
       <h1><span>生徒用</span>問題演習ポータル</h1>
@@ -118,6 +118,7 @@
         <p id="resultCode" class="muted"></p>
       </div>
 
+      <div id="formSendResult" class="form-send-result hidden"></div>
       <div class="result-block">
         <div class="section-eyebrow">SECTION PERFORMANCE</div>
         <h3>大問別の得点・正答率</h3>
@@ -129,8 +130,6 @@
         <h3>問題別結果</h3>
         <div class="table-shell"><table><thead><tr><th>設問</th><th>あなたの解答</th><th>正答</th><th>結果</th><th>得点</th></tr></thead><tbody id="detailBody"></tbody></table></div>
       </div>
-
-      <div id="formSendResult" class="form-send-result hidden"></div>
       <div class="notice small result-notice">この画面はあなた自身の採点結果です。先生が集計結果を公開すると、クラス・全体の設問別正答率と比べて振り返ることができます。</div>
     </div>
     <div class="actions no-print result-actions"><button id="pdfBtn" class="future-btn">成績表をPDF保存</button><button id="resultAnalysisBtn" class="secondary glass-btn hidden">クラス・全体分析を見る</button><button id="resultBackBtn" class="secondary glass-btn">試験一覧へ</button></div>
@@ -168,6 +167,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="js/common.js?v=1.27.8"></script>
-<script src="js/student.js?v=1.28.0-backup-release"></script>
+<script src="js/student.js?v=1.28.1-stable"></script>
 </body>
 </html>
