@@ -1,7 +1,7 @@
 let exams=[], users=[], analysisData={version:1,analyses:[]}, currentUser=null, currentExam=null, accessibleExams=[], lastResult=null, currentStudentName='', lastFormSendState=null, publicAnalysisScope='class';
 const $=id=>document.getElementById(id);
 let qrScanner=null;
-const APP_VERSION='1.28.0 TEST3';
+const APP_VERSION='1.28.0 BACKUP TEST1';
 // Set the NEW student-receiver GAS /exec URL before deploying this file.
 // Never enter the existing teacher-management GAS URL here.
 const STUDENT_RECEIVER_URL='https://script.google.com/a/macros/oen.ed.jp/s/AKfycbznPlVe6lHcpXqGUygqDFI2c2nSPuySmUzOEojk8H-CiHcNe8uRnIhIaw6V8vkLpk6E/exec';
@@ -213,12 +213,12 @@ function renderExamList(){
 }
 function openExam(id){
   if(submissionBusy)return;
-  currentExam=accessibleExams.find(e=>e.id===id);if(!currentExam)return;pendingSubmission=null;
+  currentExam=accessibleExams.find(e=>e.id===id);if(!currentExam)return;const savedPending=loadStudentAnswerSnapshot(id);if(savedPending?.receipt?.state==='pending'){resumePendingSubmission(id);return;}pendingSubmission=null;
   if(!eligible(currentExam,currentUser)){renderExamList();show('examListPanel');alert('この試験の公開期間は終了しました。');return}
   const linked=!!currentExam.formSubmission;
   $('examTitle').textContent=currentExam.title;$('examSubject').textContent=currentExam.subject;$('questionCount').textContent=currentExam.questions.length;
   const sendsName=!!currentExam.formSubmission?.nameEntry;
-  $('submitNote').textContent=linked?(sendsName?'提出時に氏名・4桁番号・解答をGoogleフォームへ自動送信します。全解答欄を回答してから提出してください。':'提出時に4桁番号・解答をGoogleフォームへ自動送信します。氏名はGoogleフォームへ送りません（速報PDF用にだけ使用します）。全解答欄を回答してから提出してください。'):'この試験はT-DX Lab内で即時採点します。';
+  $('submitNote').textContent=linked?(sendsName?'提出時に4桁番号・解答を学校のOENに保存し、氏名・4桁番号・解答をGoogleフォームへ自動送信します。全解答欄を回答してから提出してください。':'提出時に4桁番号・解答を学校のOENに保存し、Googleフォームへ自動送信します。氏名はGoogleフォームへ送りません（速報PDF用にだけ使用します）。全解答欄を回答してから提出してください。'):'この試験はT-DX Lab内で即時採点します。';
   $('studentIdentityCard').classList.toggle('hidden',!linked);
   $('studentCodeReadonly').value=currentUser?.studentCode||'';
   $('studentName').value=currentStudentName||'';
@@ -267,6 +267,80 @@ function googleFormMappedValueStudent(v,mapping={}){
   const format=mapping?.valueFormat||googleFormValueFormatFromSampleStudent(raw);
   return toGoogleFormChoiceValue(canonical,format);
 }
+function addGoogleField(fields,key,value){
+  if(!key)return;
+  const v=String(value??'');
+  if(!(key in fields)){fields[key]=v;return}
+  const arr=Array.isArray(fields[key])?fields[key]:[fields[key]];
+  // Googleフォームのチェックボックスでは同じ選択肢を2回選べない。
+  // T-DXの完答グループに同じ数字が複数回現れても、同一entryには1回だけ送る。
+  if(!arr.some(x=>String(x)===v))arr.push(v);
+  fields[key]=arr.length===1?arr[0]:arr;
+}
+function buildGoogleFormAutoSubmitUrlStudent(actionUrl,fields,pageHistory=''){
+  const u=new URL(actionUrl);
+  Object.entries(fields).forEach(([k,v])=>{
+    (Array.isArray(v)?v:[v]).forEach(item=>u.searchParams.append(k,String(item??'')));
+  });
+  if(String(pageHistory||'').trim())u.searchParams.set('pageHistory',String(pageHistory).trim());
+  u.searchParams.set('submit','Submit');
+  return u.toString();
+}
+function appendGoogleFormHiddenStudent(form,name,value){
+  const input=document.createElement('input');
+  input.type='hidden';input.name=name;input.value=String(value??'');form.appendChild(input);
+}
+function postGoogleForm(actionUrl,fields,pageHistory=''){
+  return new Promise((resolve,reject)=>{
+    let form=null,frame=null;
+    try{
+      if(!navigator.onLine)throw new Error('ネットワークに接続されていません。');
+      const u=new URL(actionUrl);if(u.origin!=='https://docs.google.com'||!/^\/forms\/(?:u\/\d+\/)?d\/(?:e\/)?[A-Za-z0-9_-]+\/formResponse\/?$/.test(u.pathname)||u.search||u.hash)throw new Error('Googleフォーム送信先が不正です。');const action=u.toString();
+      const targetName=`tdx_student_form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      frame=document.createElement('iframe');
+      frame.name=targetName;frame.style.display='none';frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
+
+      // GETのURL遷移ではなく、Googleフォーム本体と同じPOSTで送る。
+      form=document.createElement('form');
+      form.method='POST';form.action=action;form.target=targetName;form.acceptCharset='UTF-8';form.style.display='none';
+      Object.entries(fields||{}).forEach(([key,value])=>{
+        (Array.isArray(value)?value:[value]).forEach(v=>appendGoogleFormHiddenStudent(form,key,v));
+      });
+      if(String(pageHistory||'').trim())appendGoogleFormHiddenStudent(form,'pageHistory',String(pageHistory).trim());
+      appendGoogleFormHiddenStudent(form,'submit','Submit');
+      document.body.appendChild(form);
+      // hidden input name="submit" creates a named form property and can mask
+      // HTMLFormElement.submit(). Invoke the native method explicitly.
+      HTMLFormElement.prototype.submit.call(form);
+
+      setTimeout(()=>{try{form?.remove()}catch(_){}},5000);
+      setTimeout(()=>{try{frame?.remove()}catch(_){}},60000);
+      resolve({method:'POST_FORM_RESPONSE'});
+    }catch(e){
+      try{form?.remove()}catch(_){}
+      try{frame?.remove()}catch(_){}
+      reject(e);
+    }
+  });
+}
+async function sendCurrentExamToGoogle(answers,name){
+  if(!currentExam.formSubmission)return {sent:false,reason:'not_configured'};
+  if(!validFormSubmissionConfig())throw new Error('Googleフォーム連携設定が不完全です。担当の先生に知らせてください。');
+  const f=currentExam.formSubmission,fields={};
+  if(f.nameEntry&&name)fields[f.nameEntry]=name;
+  fields[f.studentCodeEntry]=currentUser.studentCode;
+  for(const m of f.questionEntries){
+    const v=answers[m.questionId]??answers[String(m.questionId)]??'';
+    if(String(v).trim()==='')throw new Error(`解答データが空です（設問ID ${m.questionId}）。いったん試験を開き直してください。`);
+    addGoogleField(fields,m.entry,googleFormMappedValueStudent(v,m));
+  }
+  // 1つのGoogleフォーム項目に複数のT-DX解答欄をまとめた場合でも、
+  // 元の並び順・同じ値の重複回数を失わないよう、専用の記述式entryへ原本を保存する。
+  if(f.rawAnswerEntry)fields[f.rawAnswerEntry]=TDX.buildAnswerPayload(currentExam,answers);
+  await postGoogleForm(f.actionUrl,fields,f.pageHistory);
+  return {sent:true,attemptedAt:new Date().toISOString(),entryCount:Object.keys(fields).length};
+}
+
 function receiverOriginAllowed(origin){
   try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com')||u.hostname.endsWith('.script.googleusercontent.com'))}catch(_){return false}
 }
@@ -278,13 +352,13 @@ function requestVerifiedReceipt(payload,timeout=70000){
     const nonce=receiptNonce(),frame=document.createElement('iframe'),form=document.createElement('form');
     let timer,done=false;
     const finish=(err,value)=>{if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',onMessage);form.remove();frame.remove();err?reject(err):resolve(value)};
-    const onMessage=e=>{const m=e.data;if(!receiverOriginAllowed(e.origin)||!m||m.type!=='TDX_RECEIPT_V1'||m.nonce!==nonce)return;const r=m.result;if(r?.verified===true&&typeof r.receivedAt==='string'&&Number.isFinite(Date.parse(r.receivedAt)))finish(null,r);else finish(new Error(String(r?.message||'受信を確認できませんでした。')))};
+    const onMessage=e=>{const m=e.data;if(!receiverOriginAllowed(e.origin)||!m||m.type!=='TDX_RECEIPT_V1'||m.nonce!==nonce)return;const r=m.result;if(r?.verified===true&&r.storage==='oen_backup_v1'&&r.submissionId===payload.submissionId&&typeof r.receivedAt==='string'&&Number.isFinite(Date.parse(r.receivedAt)))finish(null,r);else finish(new Error(String(r?.message||'受信を確認できませんでした。')))};
     window.addEventListener('message',onMessage);
     timer=setTimeout(()=>finish(new Error('受信確認が時間内に完了しませんでした。再送信してください。')),timeout);
     try{
       frame.name='tdx_receipt_'+nonce;frame.hidden=true;frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
       form.method='POST';form.action=url.toString();form.target=frame.name;form.acceptCharset='UTF-8';form.hidden=true;
-      Object.entries({action:'submitStudentAnswer',nonce,payload:JSON.stringify(payload)}).forEach(([name,value])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input)});
+      Object.entries({action:'backupStudentAnswer',nonce,payload:JSON.stringify(payload)}).forEach(([name,value])=>{const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input)});
       document.body.appendChild(form);HTMLFormElement.prototype.submit.call(form);
       // Keep the iframe alive until a verified reply or timeout. No credential in URL/localStorage.
       // The POST form and frame are removed only on confirmation/timeout.
@@ -293,7 +367,7 @@ function requestVerifiedReceipt(payload,timeout=70000){
 }
 function questionShape(exam){return JSON.stringify((exam?.questions||[]).map(q=>[String(q.id),String(q.label||''),(q.options||[]).map(String)]))}
 function formShape(exam){const f=exam?.formSubmission;if(!f)return '';return JSON.stringify([String(f.actionUrl||''),String(f.studentCodeEntry||''),String(f.nameEntry||''),String(f.rawAnswerEntry||''),(f.questionEntries||[]).map(m=>[String(m.questionId),String(m.entry||''),String(m.valueFormat||''),String(m.sampleValue||'')])])}
-function makePendingSubmission(exam,answers,name){return {answers:{...answers},savedAt:new Date().toISOString(),receipt:{state:'pending',examId:String(exam.id),shape:questionShape(exam),formShape:formShape(exam),resetEpoch:sessionResetEpoch,hadName:!!name}}}
+function makePendingSubmission(exam,answers,name){return {answers:{...answers},savedAt:new Date().toISOString(),receipt:{state:'pending',submissionId:receiptNonce(),examId:String(exam.id),shape:questionShape(exam),formShape:formShape(exam),resetEpoch:sessionResetEpoch,hadName:!!name}}}
 function persistPendingSubmission(snapshot){
   try{localStorage.setItem(answerSnapshotKey(snapshot.receipt.examId,currentUser.studentCode),JSON.stringify(snapshot));return true}catch(_){return false}
 }
@@ -306,7 +380,7 @@ async function sendPendingSubmission(snapshot,name){
   if(navigator.onLine===false)throw new Error('ネットワークに接続されていません。接続を確認して再送信してください。');
   if(snapshot.receipt.shape!==questionShape(currentExam)||snapshot.receipt.formShape!==formShape(currentExam)||snapshot.receipt.resetEpoch!==sessionResetEpoch)throw new Error('試験またはフォームの設定が変更されています。先生に連絡してください。');
   await new Promise(resolve=>setTimeout(resolve,Math.floor(Math.random()*3500)));
-  const receipt=await requestVerifiedReceipt({examId:String(currentExam.id),studentCode:currentUser.studentCode,accessKey:sessionAccessKey,resetEpoch:sessionResetEpoch,actionUrl:currentExam.formSubmission.actionUrl,shape:snapshot.receipt.shape,formShape:snapshot.receipt.formShape,answers:snapshot.answers,name:currentExam.formSubmission.nameEntry?name:''});
+  const receipt=await requestVerifiedReceipt({submissionId:snapshot.receipt.submissionId,examId:String(currentExam.id),studentCode:currentUser.studentCode,accessKey:sessionAccessKey,resetEpoch:sessionResetEpoch,actionUrl:currentExam.formSubmission.actionUrl,shape:snapshot.receipt.shape,formShape:snapshot.receipt.formShape,answers:snapshot.answers});
   return receipt;
 }
 async function refreshCurrentExamSubmissionConfig(){
@@ -348,6 +422,7 @@ function updateReceiptControls(){
 }
 const waitReceiptRetry=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function runReceiptAttempts(snapshot,name,maxRetries=2){
+  if(!snapshot.receipt.submissionId)snapshot.receipt.submissionId=receiptNonce();
   for(let attempt=0;attempt<=maxRetries;attempt++){
     lastFormSendState={verified:false,saved:persistPendingSubmission(snapshot),checking:true,attempt:attempt+1};
     renderReceiptStatus();
@@ -355,7 +430,10 @@ async function runReceiptAttempts(snapshot,name,maxRetries=2){
       await refreshCurrentExamSubmissionConfig();
       const receipt=await sendPendingSubmission(snapshot,name);
       const saved=setReceiptState(snapshot,'verified',receipt.receivedAt);
-      lastFormSendState={verified:true,receivedAt:receipt.receivedAt,saved};
+      // The backup is confirmed before dispatch. Never retry the external POST automatically.
+      let formAttempted=false;
+      try{const out=await sendCurrentExamToGoogle(snapshot.answers,name);formAttempted=out?.sent===true;}catch(_){/* Backup is already safe. */}
+      lastFormSendState={verified:true,receivedAt:receipt.receivedAt,saved,formAttempted};
       return;
     }catch(e){
       const error=e.message||'受信未確認',saved=persistPendingSubmission(snapshot);
@@ -407,9 +485,9 @@ function renderReceiptStatus(){
   box.setAttribute('aria-busy',String(!!st.checking));
   const title=document.createElement('strong'),msg=document.createElement('span');
   const savedText=st.saved?'解答はこのブラウザに保存されています。':'解答は現在の画面に保持されています。画面を閉じないでください。';
-  if(st.verified){title.textContent='✓ 回答受信確認済';msg.textContent='Googleフォームへの回答記録を確認しました。成績表をPDF保存できます。';}
-  else if(st.checking){title.textContent=st.retryIn?'⏳ 自動再送信を準備中…':'⏳ 回答の受信を確認中…';msg.textContent=savedText+' '+(st.retryIn?`約${st.retryIn}秒後に自動再送信します（再送信 ${st.attempt-1}/2）。`:st.attempt>1?`自動再送信 ${st.attempt-1}/2 を実行中です。`:'採点結果を先に表示しています。')+' 受信確認が完了するまで画面を閉じないでください。';}
-  else{title.textContent='⚠ 受信を確認できませんでした';msg.textContent=savedText+' '+(st.error||'')+' 状況を確認してから回答を再送信してください。';}
+  if(st.verified){title.textContent='✓ 回答保存確認済';msg.textContent='学校のOEN回答保存システムに解答が記録されました。成績表をPDF保存できます。 '+(st.formAttempted?'Googleフォームへの送信処理も開始しました（フォーム側の受信は未確認）。':'Googleフォームへの送信処理は開始できませんでした。先生に連絡してください。');}
+  else if(st.checking){title.textContent=st.retryIn?'⏳ 自動再送信を準備中…':'⏳ 回答の保存を確認中…';msg.textContent=savedText+' '+(st.retryIn?`約${st.retryIn}秒後に自動再送信します（再送信 ${st.attempt-1}/2）。`:st.attempt>1?`自動再送信 ${st.attempt-1}/2 を実行中です。`:'採点結果を先に表示しています。')+' 受信確認が完了するまで画面を閉じないでください。';}
+  else{title.textContent='⚠ 回答の保存を確認できませんでした';msg.textContent=savedText+' '+(st.error||'')+' 状況を確認してから回答を再送信してください。';}
   box.append(title,msg);
   if(!st.verified&&!st.checking&&pendingSubmission&&!submissionBusy){const b=document.createElement('button');b.type='button';b.className='orange';b.textContent='回答を再送信する';b.onclick=retryPendingSubmission;box.append(b);}
 }
@@ -524,7 +602,7 @@ function buildQuickPdfSheet(r){
   const sectionTitle=document.createElement('div');sectionTitle.className='pdf-section-title';sectionTitle.innerHTML='<span>SECTION PERFORMANCE</span><h2>大問別の得点・正答率</h2>';sheet.appendChild(sectionTitle);
   const grid=document.createElement('div');grid.className='pdf-section-grid';
   currentExam.sections.forEach(s=>{const st=sectionStat(s,r);const card=document.createElement('div');card.className='pdf-section-card';card.innerHTML=`<div class="pdf-section-card-top"><strong></strong><span>${st.score} / ${st.points}点</span></div><div class="pdf-rate-line"><div><i style="width:${st.rate}%"></i></div><b>${st.rate}%</b></div><div class="pdf-correct-count">正答 ${st.correct} / ${st.total}</div>`;card.querySelector('strong').textContent=s.name;grid.appendChild(card)});sheet.appendChild(grid);
-  const note=document.createElement('div');note.className='pdf-quick-note';const label=document.createElement('strong'),body=document.createElement('span');label.textContent='速報版';body.textContent='提出直後の採点結果です。クラス平均・全体分布は含みません。'+(currentExam.formSubmission?' ／ Googleフォーム：'+(lastFormSendState?.verified?'受信確認済':'受信未確認（先生に連絡）'):'');note.append(label,body);sheet.appendChild(note);
+  const note=document.createElement('div');note.className='pdf-quick-note';const label=document.createElement('strong'),body=document.createElement('span');label.textContent='速報版';body.textContent='提出直後の採点結果です。クラス平均・全体分布は含みません。'+(currentExam.formSubmission?' ／ OEN回答保存：'+(lastFormSendState?.verified?'保存確認済':'保存未確認（先生に連絡）'):'');note.append(label,body);sheet.appendChild(note);
   const footer=document.createElement('div');footer.className='pdf-quick-footer';footer.textContent='T-DX Lab - 学びを、データで次の一問へ。';sheet.appendChild(footer);
   return sheet;
 }
