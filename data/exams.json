@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-17T23:38:08.525Z",
+  "updatedAt": "2026-12-17T23:38:58.114Z",
   "exams": [
     {
       "id": "exam_20261013_v9zftc",
@@ -5328,8 +5328,8 @@
       "title": "2026年度第4回模擬試験",
       "subject": "情報Ⅰ",
       "schoolYear": "2026",
-      "status": "unpublished",
-      "published": false,
+      "status": "published",
+      "published": true,
       "totalPoints": 100,
       "googleFormUrl": "https://docs.google.com/forms/d/e/1FAIpQLScI9V8T0qwMYfK-IKCz-XfaIa7RmJZzmGYOFsqAX5pHMTQ0WQ/viewform",
       "formSubmission": {
@@ -5715,7 +5715,11 @@
       },
       "access": {
         "mode": "restricted",
-        "classes": [],
+        "classes": [
+          "33",
+          "34",
+          "35"
+        ],
         "students": []
       },
       "sections": [
@@ -7258,7 +7262,14 @@
           "type": "normal"
         }
       ],
-      "createdAt": "2026-12-17T23:38:01.765Z"
+      "createdAt": "2026-12-17T23:38:01.765Z",
+      "publishWindow": {
+        "startAt": "2026-12-17T23:38:00.000Z",
+        "endAt": "2027-01-31T01:40:00.000Z",
+        "mode": "auto"
+      },
+      "endedAt": null,
+      "updatedAt": "2026-12-17T23:38:49.816Z"
     }
   ]
 }
