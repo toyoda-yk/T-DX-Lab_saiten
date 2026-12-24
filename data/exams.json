@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-17T23:39:49.675Z",
+  "updatedAt": "2026-12-24T04:29:21.375Z",
   "exams": [
     {
       "id": "exam_20261013_v9zftc",
@@ -5325,7 +5325,7 @@
     },
     {
       "id": "exam_20261217_euptxt",
-      "title": "2026年度第4回模擬試験",
+      "title": "2026年度【とうほう】第4回模擬試験",
       "subject": "情報Ⅰ",
       "schoolYear": "2026",
       "status": "published",
@@ -5687,10 +5687,10 @@
         ],
         "nameRequired": false,
         "testConfirmed": true,
-        "lastTestAttemptedAt": "2026-12-17T23:38:01.765Z",
-        "verifiedAt": "2026-12-17T23:38:01.765Z",
+        "lastTestAttemptedAt": "2026-12-24T04:29:13.673Z",
+        "verifiedAt": "2026-12-24T04:29:13.673Z",
         "verificationSource": "builder_confirmation",
-        "configuredAt": "2026-12-17T23:38:01.765Z"
+        "configuredAt": "2026-12-24T04:29:13.673Z"
       },
       "choiceConfig": {
         "options": [
@@ -7263,13 +7263,12 @@
         }
       ],
       "createdAt": "2026-12-17T23:38:01.765Z",
+      "updatedAt": "2026-12-24T04:29:15.235Z",
       "publishWindow": {
         "startAt": "2026-12-17T23:38:00.000Z",
         "endAt": "2027-01-31T01:40:00.000Z",
         "mode": "auto"
-      },
-      "endedAt": null,
-      "updatedAt": "2026-12-17T23:39:42.802Z"
+      }
     }
   ]
 }
