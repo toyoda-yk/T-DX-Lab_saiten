@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-24T05:37:37.579Z",
+  "updatedAt": "2026-12-24T05:38:30.996Z",
   "exams": [
     {
       "id": "exam_20261013_v9zftc",
@@ -7275,8 +7275,8 @@
       "title": "12.24/25パック模試【代ゼミ】",
       "subject": "情報Ⅰ",
       "schoolYear": "2026",
-      "status": "unpublished",
-      "published": false,
+      "status": "published",
+      "published": true,
       "totalPoints": 100,
       "googleFormUrl": "https://docs.google.com/forms/d/e/1FAIpQLSc6YGLq-Dwkv2_WdEqL6nWcipd9kMMxKA_diT1yoUCtM3KO9Q/viewform",
       "formSubmission": {
@@ -7614,7 +7614,11 @@
       },
       "access": {
         "mode": "restricted",
-        "classes": [],
+        "classes": [
+          "33",
+          "34",
+          "35"
+        ],
         "students": []
       },
       "sections": [
@@ -8933,7 +8937,14 @@
           "type": "normal"
         }
       ],
-      "createdAt": "2026-12-24T05:37:31.291Z"
+      "createdAt": "2026-12-24T05:37:31.291Z",
+      "publishWindow": {
+        "startAt": "2026-12-24T08:00:00.000Z",
+        "endAt": "2026-12-28T14:59:00.000Z",
+        "mode": "auto"
+      },
+      "endedAt": null,
+      "updatedAt": "2026-12-24T05:38:25.252Z"
     }
   ]
 }
