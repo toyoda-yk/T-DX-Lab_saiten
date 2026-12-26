@@ -3,7 +3,7 @@
   "systemName": "T-DX Lab☆問題演習システム",
   "schoolYear": "2026",
   "resetEpoch": "c7926e5b-803d-4795-aff7-07c6c8642cf4",
-  "updatedAt": "2026-12-26T12:14:49.390Z",
+  "updatedAt": "2026-12-26T12:16:22.737Z",
   "exams": [
     {
       "id": "exam_20261013_v9zftc",
@@ -7586,10 +7586,10 @@
         ],
         "nameRequired": false,
         "testConfirmed": true,
-        "lastTestAttemptedAt": "2026-12-26T12:14:41.376Z",
-        "verifiedAt": "2026-12-26T12:14:41.376Z",
-        "verificationSource": "builder_confirmation_auto_sync",
-        "configuredAt": "2026-12-26T12:14:41.376Z"
+        "lastTestAttemptedAt": "2026-12-26T12:16:15.124Z",
+        "verifiedAt": "2026-12-26T12:16:15.124Z",
+        "verificationSource": "builder_confirmation",
+        "configuredAt": "2026-12-26T12:16:15.124Z"
       },
       "choiceConfig": {
         "options": [
@@ -8938,13 +8938,12 @@
         }
       ],
       "createdAt": "2026-12-24T05:37:31.291Z",
+      "updatedAt": "2026-12-26T12:16:16.588Z",
       "publishWindow": {
         "startAt": "2026-12-23T22:00:00.000Z",
         "endAt": "2026-12-28T14:59:00.000Z",
         "mode": "auto"
-      },
-      "endedAt": null,
-      "updatedAt": "2026-12-26T12:14:41.376Z"
+      }
     }
   ]
 }
